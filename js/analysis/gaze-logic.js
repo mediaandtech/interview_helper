@@ -1,6 +1,7 @@
-// 시선(정면 응시) 판정: 고개 각도와 눈별 방향·유효성 결합
+// 시선(정면 응시) 판정: 고개 각도와 눈별 방향·유효성·개인화 2D 화면 영역 결합
 import { GAZE } from '../config.js';
 import { defaultIrisModel, irisScores } from './iris-model.js';
+import { predictScreenGaze, extractIrisDelta } from './gaze-screen-model.js';
 
 const DEG = 180 / Math.PI;
 const z = (v) => v + 0; // -0 → 0
@@ -100,13 +101,19 @@ export function analyzeGaze(face, calib, opts = {}) {
     eye = { ok: r.dir === 'front', dir: r.dir, source: 'avg', method: 'blendshape' };
   }
 
-  if (eye.outOfRange) return { frontal:null, reason:'out-of-range', dir:'uncertain', head, eye, conflict:false };
+  const screen = face.eyes ? predictScreenGaze(face, calib) : null;
+  const irisDist = screen?.irisDist
+    ?? (face.eyes ? (extractIrisDelta(face, calib, 'both')?.irisDist
+      ?? extractIrisDelta(face, calib, 'L')?.irisDist
+      ?? extractIrisDelta(face, calib, 'R')?.irisDist ?? null) : null);
+
+  if (eye.outOfRange) return { frontal:null, reason:'out-of-range', dir:'uncertain', head, eye, conflict:false, screen, irisDist };
   const conflict = !head.ok && OPP[headDir] === eye.dir;
-  if (!head.ok && !conflict) return { frontal: false, reason: null, dir: headDir, head, eye, conflict };
-  if (conflict) return { frontal: null, reason: 'conflict', dir: 'mixed', head, eye, conflict };
-  if (eye.dir === 'closed') return { frontal: null, reason: 'eyes-closed', dir: 'closed', head, eye, conflict };
-  if (eye.dir === 'uncertain') return { frontal: null, reason: 'eyes-uncertain', dir: 'uncertain', head, eye, conflict };
-  return { frontal: eye.ok, reason: null, dir: eye.dir, head, eye, conflict };
+  if (!head.ok && !conflict) return { frontal: false, reason: null, dir: headDir, head, eye, conflict, screen, irisDist };
+  if (conflict) return { frontal: null, reason: 'conflict', dir: 'mixed', head, eye, conflict, screen, irisDist };
+  if (eye.dir === 'closed') return { frontal: null, reason: 'eyes-closed', dir: 'closed', head, eye, conflict, screen: null, irisDist: null };
+  if (eye.dir === 'uncertain') return { frontal: null, reason: 'eyes-uncertain', dir: 'uncertain', head, eye, conflict, screen, irisDist };
+  return { frontal: eye.ok, reason: null, dir: eye.dir, head, eye, conflict, screen, irisDist };
 }
 
 /**
@@ -118,10 +125,11 @@ export function gazeSample(d, calib, opts) {
   return analyzeGaze(d?.face ?? null, calib, opts);
 }
 
-/** 디버그용 3×3 그리드 칸: col -1(왼)~1(오), row -1(위)~1(아래) */
+/** 3×3 그리드 칸: col -1(왼)~1(오), row -1(위)~1(아래). 개인화 2D 모델이 있으면 실제 예측 화면 좌표를 사용 */
 export function gazeGrid(face, calib) {
   if (!face) return null;
   const g = analyzeGaze(face, calib);
+  if (g.screen?.cell) return g.screen.cell;
   const limits = { ...GAZE, ...calib?.gazeLimits };
   const pick = (d) => ({ left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] }[d] ?? [0, 0]);
   const [hc, hr] = [Math.sign(Math.trunc(g.head.yaw / limits.yawDeg)), -Math.sign(Math.trunc(g.head.pitch / limits.pitchDeg))];

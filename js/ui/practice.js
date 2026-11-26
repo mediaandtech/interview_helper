@@ -30,10 +30,9 @@ let app, root, raf, s, keyHandler;
 
 function template(settings) { return practiceView(settings); }
 
-/** 상단 바: 녹화 표시 · 측정값 보기 · (데모) 실제 카메라 · 끝내기 */
+/** 하단 컨트롤 독: 측정값 토글 · (데모) 실제 카메라 · 끝내기 */
 function topActions(settings, demo) {
-  return `<span class="badge rec-badge" data-variant="destructive" id="rec-badge" hidden>● 녹화 중</span>
-    ${button({ label: settings.focusMode ? '측정값 보기' : '측정값 숨기기', id: 'toggle-metrics', variant: 'outline', attrs: `aria-pressed="${!settings.focusMode}"` })}
+  return `${button({ label: settings.focusMode ? '측정값 보기' : '측정값 숨기기', id: 'toggle-metrics', variant: 'outline' })}
     ${demo ? button({ label: '실제 카메라로 전환', id: 'real-camera', variant: 'ghost' }) : ''}
     ${button({ label: '모니터링 끝내기 (Esc)', id: 'end-answer', variant: 'destructive' })}`;
 }
@@ -95,6 +94,7 @@ function readSensors(now) {
           if(s.lastObservation.frontal!=null) {s.gazeSec+=weight;if(s.lastObservation.frontal)s.frontalSec+=weight;}
         }
         const observation={t:relative,frontal:g.frontal,dir:g.dir,gazeReason:g.reason,head:g.head,eye:g.eye,
+          screen:g.screen??null,irisDist:g.irisDist??null,
           raw:processed.raw,blend:processed.blend,iris:processed.iris,
           faceRaw:d.face?{yaw:d.face.yaw,pitch:d.face.pitch,eye:d.face.eye,eyes:d.face.eyes,size:d.face.size}:null,
           recalib:s.recalib};
@@ -200,10 +200,34 @@ function renderGaze() {
     part($('part-eye'), '눈', v.eye.ok || v.faceMissing, v.eye.dir);
     const detail=$('gaze-quality');
     const source={both:'양쪽 눈',L:'왼쪽 눈만',R:'오른쪽 눈만',avg:'눈 평균',none:'사용 가능한 눈 없음'}[g.eye?.source]??'';
-    detail.textContent=`${source}${g.eye?.method==='iris'?' · 홍채 방식(실험)':''}${s.recalib?' · 카메라와의 거리가 달라졌습니다. 다음 모니터링 전 재보정하세요.':''}`;
+    const distNote=g.irisDist!=null?` · 눈 이동 ${g.irisDist.toFixed(2)}`:'';
+    detail.textContent=`${source}${g.eye?.method==='iris'?' · 홍채 방식(실험)':''}${distNote}${s.recalib?' · 카메라와의 거리가 달라졌습니다. 다음 모니터링 전 재보정하세요.':''}`;
+    const mapBox = $('mini-gaze-map');
+    if (mapBox && !mapBox.hidden) {
+      const sc = g.screen ?? v.screen;
+      const lensEl = $('mini-lens');
+      const dot = $('mini-gaze-dot');
+      const zoneEl = $('mini-gaze-zone');
+      mapBox.querySelectorAll('.mini-cell').forEach((c) => { c.dataset.active = 'false'; });
+      if (sc && !v.faceMissing) {
+        lensEl.dataset.active = String(!!sc.isLens);
+        if (!sc.isLens && sc.cell) {
+          const active = mapBox.querySelector(`.mini-cell[data-cell="${sc.cell.col},${sc.cell.row}"]`);
+          if (active) active.dataset.active = 'true';
+        }
+        dot.hidden = false;
+        dot.style.left = `${Math.max(4, Math.min(96, sc.x * 100))}%`;
+        dot.style.top = `${Math.max(4, Math.min(96, sc.y * 100))}%`;
+        setText(zoneEl, `${sc.zoneLabel} · 이동 ${sc.irisDist.toFixed(2)}`);
+      } else {
+        lensEl.dataset.active = 'false';
+        dot.hidden = true;
+        setText(zoneEl, '시선 영역 대기');
+      }
+    }
     const ang = $('angles');
-    ang.hidden = v.faceMissing;
-    if (!v.faceMissing) {
+    ang.hidden = !app.debug || v.faceMissing;
+    if (app.debug && !v.faceMissing) {
       const sgn = (n) => `${n >= 0 ? '+' : '−'}${Math.abs(Math.round(n))}°`;
       setText(ang, `고개 좌우 ${sgn(v.head.yaw)} · 위아래 ${sgn(v.head.pitch)}`);
     }
@@ -228,9 +252,10 @@ function step(now) {
       s.frames = []; // 카운트다운 동안 모인 소리는 버림
       s.pipeline.reset(); s.lastObservation=null;
       s.recording = startRecording(app.sensors, s.settings.recordAnswer);
-      setText($('record-state'), s.recording.message);
+      const isRec = /^녹(화|음) 중/.test(s.recording.message);
+      setText($('record-state'), isRec ? s.recording.message : '');
       const rec = document.getElementById('rec-badge');
-      if (rec) rec.hidden = !/^녹(화|음) 중/.test(s.recording.message);
+      if (rec) rec.hidden = !isRec;
     }
   } else if (now - s.lastTick >= TICK_MS) {
     s.lastTick += TICK_MS * Math.floor((now - s.lastTick) / TICK_MS);
@@ -263,12 +288,16 @@ export function enter(appRef) {
   const top = document.getElementById('topbar-right');
   top.innerHTML = topActions(app.settings, isDemo);
   const toggle = top.querySelector('#toggle-metrics');
-  toggle.addEventListener('click', () => {
+  toggle.setAttribute('aria-pressed', String(!app.settings.focusMode));
+  const toggleMetrics = () => {
     const hidden = root.querySelector('.practice').classList.toggle('focus-mode');
     toggle.setAttribute('aria-pressed', String(!hidden));
     toggle.textContent = hidden ? '측정값 보기' : '측정값 숨기기';
     window.dispatchEvent(new Event('resize'));
-  });
+    requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
+  };
+  toggle.addEventListener('click', toggleMetrics);
+  $('close-metrics')?.addEventListener('click', toggleMetrics);
 
   // 데모 센서는 연습 시작(카운트다운 끝) 시각에 맞춰 시나리오를 처음부터
   for (const sensor of [app.sensors.audio, app.sensors.gaze]) if (sensor?.demo) sensor.reset(s.countdownEnd);

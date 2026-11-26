@@ -1,7 +1,28 @@
-// 재사용 화면 부품 — Basecoat UI(shadcn) 마크업을 만드는 순수 함수 + 동작형 부품(게이지·진행 막대)
+// 재사용 화면 부품 — Studio App Shell 마크업 순수 함수 + 동작형 부품(게이지·진행 막대·모달)
 // 규칙: 일반 문자열 인자는 escapeHtml 처리, 이름이 *html / *Html 인 인자는 이미 안전한 HTML로 보고 그대로 넣는다.
 import { gaugePercent } from '../util/gauge.js';
 import { escapeHtml as esc } from '../util/html.js';
+
+const ICONS = {
+  studio: '<path d="M5 10h3v10H5zm5.5-5h3v15h-3zM16 12h3v8h-3z" fill="currentColor" stroke="none"/>',
+  setup: '<path d="M15 10l4.55-2.28A1 1 0 0 1 21 8.62v6.76a1 1 0 0 1-1.45.9L15 14M4 7h9a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z"/>',
+  practice: '<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="3" fill="currentColor" stroke="none"/>',
+  report: '<path d="M4 19h16M7 16V9m5 7V5m5 11v-4"/>',
+  gaze: '<path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6-10-6-10-6z"/><circle cx="12" cy="12" r="3"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.08a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 16v-4m0-4h.01"/>',
+  camera: '<path d="M15 10l4.55-2.28A1 1 0 0 1 21 8.62v6.76a1 1 0 0 1-1.45.9L15 14M4 7h9a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z"/>',
+  mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3m-3 0h6"/>',
+  close: '<path d="M18 6L6 18M6 6l12 12"/>',
+  chevronDown: '<path d="M6 9l6 6 6-6"/>',
+  play: '<polygon points="6 4 20 12 6 20 6 4" fill="currentColor" stroke="none"/>',
+  refresh: '<path d="M21 12a9 9 0 1 1-2.64-6.36M21 4v5h-5"/>',
+};
+
+export function icon(name, size = 18) {
+  const body = ICONS[name] ?? '';
+  return `<svg class="ui-icon" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+}
 
 /**
  * 범위 밴드 게이지:  왼쪽 라벨 ─── [ 참고 범위 ] ─── 오른쪽 라벨
@@ -58,7 +79,7 @@ export function createProgress(el) {
 
 const attr = (name, value) => (value == null || value === false ? '' : value === true ? ` ${name}` : ` ${name}="${esc(value)}"`);
 
-/** Basecoat 버튼. variant: outline|secondary|ghost|destructive|link, size: sm|lg|icon */
+/** 버튼. variant: outline|secondary|ghost|destructive|link, size: sm|lg|icon */
 export function button({ label, id, variant, size, attrs = '' }) {
   return `<button type="button" class="btn"${attr('id', id)}${attr('data-variant', variant)}${attr('data-size', size)}${attrs ? ` ${attrs}` : ''}>${esc(label)}</button>`;
 }
@@ -95,30 +116,57 @@ export function tabs({ id, items, selected }) {
   return `<div class="tabs" id="${esc(id)}"><nav role="tablist" aria-orientation="horizontal">${tabBtns}</nav>${panels}</div>`;
 }
 
-/** root 안의 .tabs 를 동작하게 함(Basecoat JS 대신). 이미 연결된 것은 건너뜀 */
+/** root 안의 .tabs 를 동작하게 함(중첩 탭 지원). 이미 연결된 것은 건너뜀 */
 export function bindTabs(root) {
   for (const box of root.querySelectorAll('.tabs')) {
     if (box.dataset.bound) continue;
     box.dataset.bound = '1';
-    const list = box.querySelector('[role=tablist]');
+    const list = box.querySelector(':scope > [role=tablist], :scope > nav[role=tablist]');
+    if (!list) continue;
     const select = (tab) => {
-      for (const t of list.querySelectorAll('[role=tab]')) {
+      for (const t of list.querySelectorAll(':scope > [role=tab]')) {
         const on = t === tab;
         t.setAttribute('aria-selected', String(on));
         t.tabIndex = on ? 0 : -1;
-        const panel = t.getAttribute('aria-controls') && box.querySelector(`#${CSS.escape(t.getAttribute('aria-controls'))}`);
+        const panelId = t.getAttribute('aria-controls');
+        const panel = panelId && box.querySelector(`#${CSS.escape(panelId)}`);
         if (panel) panel.hidden = !on;
       }
       if (box.classList.contains('segmented')) box.dispatchEvent(new CustomEvent('change', { detail: { value: tab.dataset.value } }));
     };
-    list.addEventListener('click', (e) => { const t = e.target.closest('[role=tab]'); if (t && list.contains(t)) select(t); });
+    list.addEventListener('click', (e) => {
+      const t = e.target.closest('[role=tab]');
+      if (t && t.parentElement === list) select(t);
+    });
     list.addEventListener('keydown', (e) => {
       if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
-      const all = [...list.querySelectorAll('[role=tab]')];
+      const all = [...list.querySelectorAll(':scope > [role=tab]')];
       const i = all.indexOf(document.activeElement);
       if (i < 0) return;
       const next = all[(i + (e.key === 'ArrowRight' ? 1 : all.length - 1)) % all.length];
       next.focus(); select(next);
+    });
+  }
+}
+
+/** 네이티브 <dialog> 모달 마크업 */
+export function modal({ id, title, bodyHtml, footerHtml = '' }) {
+  return `<dialog class="studio-dialog" id="${esc(id)}" aria-labelledby="${esc(id)}-title">
+    <div class="dialog-shell">
+      <header class="dialog-head"><h2 id="${esc(id)}-title">${esc(title)}</h2><button type="button" class="icon-btn" data-close-dialog aria-label="닫기">${icon('close', 16)}</button></header>
+      <div class="dialog-body">${bodyHtml}</div>
+      ${footerHtml ? `<footer class="dialog-foot">${footerHtml}</footer>` : ''}
+    </div>
+  </dialog>`;
+}
+
+/** 모달 닫기(닫기 버튼·백드롭 클릭) 연결 */
+export function bindDialogs(root) {
+  for (const dialog of root.querySelectorAll('dialog.studio-dialog')) {
+    if (dialog.dataset.bound) continue;
+    dialog.dataset.bound = '1';
+    dialog.addEventListener('click', (e) => {
+      if (e.target === dialog || e.target.closest('[data-close-dialog]')) dialog.close();
     });
   }
 }
@@ -146,40 +194,50 @@ export function dataTable({ columns, rowsHtml }) {
   return `<div class="table-container"><table class="table"><thead><tr>${columns.map((c) => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${rowsHtml.join('')}</tbody></table></div>`;
 }
 
-// 고정 사이드바는 실제 화면별 동작과 연결합니다. 연습 중에는 이탈을 막습니다.
-export function topBar({ step, pageName=step, hasReview=false }) {
-  const titles={setup:'연습 준비',practice:'답변 모니터링',report:'기록 돌아보기',gazetest:'시선 실험실'};
-  const current=pageName || 'gazetest';
-  const item=(key,num,label,enabled)=>`<button type="button" class="nav-item" data-shortcut="${key}" title="${label}"${current===key?' aria-current="step"':''}${enabled?'':' disabled'}><span class="nav-number" aria-hidden="true">${num}</span><span class="nav-text">${label}</span></button>`;
-  return `<aside class="studio-sidebar"><div class="studio-brand"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 40 40"><path d="M10 13h5v17h-5zm8-6h5v23h-5zm8 13h5v10h-5z" fill="currentColor"/></svg></span><span class="brand-copy"><b>인터뷰 스튜디오</b><small>INTERVIEW STUDIO</small></span></div><p class="sidebar-label">MY PRACTICE SPACE</p><nav class="studio-nav" aria-label="연습 화면">${item('setup','01',titles.setup,current!=='practice')}${item('practice','02',titles.practice,false)}${item('report','03',titles.report,current!=='practice' && (hasReview || current==='report'))}</nav><div class="studio-tools"><div class="sidebar-divider"></div><p class="sidebar-label">TOOLS</p><nav class="studio-nav" aria-label="점검 도구">${item('gazetest','G',titles.gazetest,current!=='practice')}</nav></div><div class="sidebar-bottom"><div class="sidebar-note"><b>나만의 속도로 준비하세요.</b><p>수치는 참고 자료일 뿐입니다. 정답이나 점수보다, 내 답변의 변화를 발견해 보세요.</p></div><p class="sidebar-version">JAVASCRIPT / LOCAL FIRST</p></div></aside><div class="workspace-toolbar"><div class="workspace-breadcrumb"><span>나의 연습 공간</span><span aria-hidden="true">/</span><b>${titles[current]}</b></div><span class="workspace-status"><i></i>기기 안에서 처리</span><div id="topbar-right"></div></div>`;
+// Discord/Zoom 스타일 슬림 아이콘 레일 + 초슬림 작업 헤더 (중복·비활성 버튼 제거)
+export function topBar({ step, pageName = step, hasReview = false }) {
+  const titles = { setup: '연습 준비', practice: '답변 모니터링', report: '기록 돌아보기', gazetest: '시선 점검' };
+  const short = { setup: '준비', report: '리포트', gazetest: '시선' };
+  const iconName = { setup: 'setup', report: 'report', gazetest: 'gaze' };
+  const current = pageName || 'gazetest';
+  const item = (key, enabled, idAttr = '') => `<button type="button" class="nav-item"${idAttr} data-shortcut="${key}" title="${titles[key]}"${current === key ? ' aria-current="step"' : ''}${enabled ? '' : ' disabled'}>${icon(iconName[key], 18)}<span class="nav-short" aria-hidden="true">${short[key]}</span><span class="sr-only">${titles[key]}</span></button>`;
+  return `<aside class="studio-sidebar studio-rail" aria-label="스튜디오 메뉴">
+    <div class="studio-brand" title="인터뷰 스튜디오"><span class="brand-mark" aria-hidden="true">${icon('studio', 20)}</span></div>
+    <nav class="studio-nav" aria-label="연습 화면">${item('setup', current !== 'practice')}${item('report', current !== 'practice' && (hasReview || current === 'report'), ' id="nav-report"')}</nav>
+    <div class="rail-spacer"></div>
+    <nav class="studio-nav studio-tools" aria-label="점검 도구">${item('gazetest', current !== 'practice', ' id="gaze-test"')}</nav>
+  </aside>
+  <div class="workspace-toolbar">
+    <div class="workspace-breadcrumb"><span class="workspace-app">인터뷰 스튜디오</span><span class="sep" aria-hidden="true">/</span><b>${titles[current]}</b></div>
+    <div id="topbar-right"></div>
+  </div>`;
 }
 
 export function relocateActions(screen) {
-  const actions=document.getElementById('topbar-right');
-  const slot=screen?.querySelector('.screen-actions-slot');
-  if(actions && slot) slot.append(actions);
+  const actions = document.getElementById('topbar-right');
+  const slot = screen?.querySelector('.screen-actions-slot');
+  if (actions && slot) slot.append(actions);
 }
 
 export function bindStudioNavigation(app) {
-  const sidebar=document.querySelector('.studio-sidebar');
-  sidebar?.addEventListener('click',event=>{
-    const target=event.target.closest('[data-shortcut]');
-    if(!target || target.disabled || !sidebar.contains(target)) return;
-    const destination=target.dataset.shortcut;
-    if(destination===app.current) {
-      if(destination==='setup') document.getElementById('question')?.focus();
+  const sidebar = document.querySelector('.studio-sidebar');
+  sidebar?.addEventListener('click', (event) => {
+    const target = event.target.closest('[data-shortcut]');
+    if (!target || target.disabled || !sidebar.contains(target)) return;
+    const destination = target.dataset.shortcut;
+    if (destination === app.current) {
+      if (destination === 'setup') document.getElementById('question')?.focus();
       return;
     }
-    if(app.current==='practice') return;
-    if(destination==='setup') {
-      const trigger=document.getElementById('setup') || document.getElementById('gt-exit');
-      trigger?.click();
-    } else if(destination==='report') {
-      const trigger=document.getElementById('last-review');
-      if(trigger) trigger.click(); else if(app.lastReview) app.go('report');
-    } else if(destination==='gazetest') {
-      const trigger=document.getElementById('gaze-test');
-      if(trigger) trigger.click(); else app.go('gazetest');
+    if (app.current === 'practice') return;
+    app.onNavigate?.(destination);
+    if (destination === 'setup') {
+      const trigger = document.getElementById('setup') || document.getElementById('gt-exit');
+      if (trigger) trigger.click(); else app.go('setup');
+    } else if (destination === 'report') {
+      if (app.lastReview) app.go('report');
+    } else if (destination === 'gazetest') {
+      app.go('gazetest');
     }
   });
 }

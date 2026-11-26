@@ -48,6 +48,7 @@ export function buildReview(samples, settings, elapsed) {
     durationSec, intervals,
     frontalPct:gaze.frontalPct,
     gazeTimeline:gaze.slices, gazeUnknownSec:gaze.unknownSec, gazeReasons:gaze.reasons, gazeComparison:gaze.comparison,
+    gazeZones:gaze.zones, avgIrisDist:gaze.avgIrisDist,
     avgRate:weighted(rates,'rate'),
     avgDeltaDb, volumeStdDb,
     pitchSt: semitoneStd(samples.filter(s=>s.speaking && s.hz).map(s=>s.hz)),

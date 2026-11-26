@@ -104,7 +104,7 @@ $('gt-title').textContent='렌즈 기준 확인';
 export function enter(appRef) {
   generation++;app=appRef;root=document.getElementById('screen-gazetest');root.innerHTML=template();
   st={gaze:null,calib:null,phase:'idle',lastFrame:0,landmarks:null,view:null,results:[],recorded:[]};st.progress=createProgress($('gt-progress'));
-  document.getElementById('topbar-right').innerHTML=button({label:'설정으로',id:'gt-exit',variant:'outline'});
+  document.getElementById('topbar-right').innerHTML=button({label:'대기실로',id:'gt-exit',variant:'outline',size:'sm'});
   document.getElementById('gt-exit').onclick=()=>{const url=new URL(location.href);url.searchParams.delete('gazetest');history.replaceState(null,'',url);app.go('setup');};
   $('gt-start').onclick=begin;$('gt-skip').onclick=()=>{if(['prep','measure'].includes(st.phase))finishStep(performance.now(),true);};
   sketch=createWebcamSketch($('gt-cam'),()=>({video:st.gaze?.video??null,landmarks:st.landmarks,status:'idle',neutral:true,head:st.view?.head,eye:st.view?.eye,demo:!!st.gaze?.demo}));

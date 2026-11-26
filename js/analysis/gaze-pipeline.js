@@ -14,7 +14,7 @@ export function createGazePipeline(calib = {}, method = 'blendshape') {
     if (key(g) === key(h.value)) { h.candidate=null; h.value=g; return g; }
     if (key(g) !== h.candidate) { h.candidate=key(g); h.since=t; }
     if (t-h.since >= GAZE.switchHoldSec) { h.value=g; h.candidate=null; return g; }
-    return { ...h.value, pending:true, head:{ ...h.value.head, yaw:g.head.yaw, pitch:g.head.pitch } };
+    return { ...h.value, pending:true, head:{ ...h.value.head, yaw:g.head.yaw, pitch:g.head.pitch }, screen: g.screen ?? h.value.screen ?? null, irisDist: g.irisDist ?? h.value.irisDist ?? null };
   }
   return {
     reset() { lastTime=null; filtered=null; held.clear(); },

@@ -10,14 +10,23 @@ const GAP_SEC = 0.35;
  * @param {() => { points: {t:number, hz:number}[], now: number, windowSec: number, refHz: number|null }} getSeries
  */
 export function createSparkline(parentEl, getSeries) {
-  return new p5((p) => {
+  let resizeObserver = null;
+  const instance = new p5((p) => {
     const size = () => [Math.max(10, parentEl.clientWidth), Math.max(10, parentEl.clientHeight)];
+    const syncSize = () => {
+      const [w, h] = size();
+      if (w !== p.width || h !== p.height) p.resizeCanvas(w, h);
+    };
     p.setup = () => {
       const [w, h] = size();
       p.createCanvas(w, h).parent(parentEl);
       p.frameRate(20);
+      if (typeof ResizeObserver !== 'undefined') {
+        resizeObserver = new ResizeObserver(syncSize);
+        resizeObserver.observe(parentEl);
+      }
     };
-    p.windowResized = () => { const [w, h] = size(); p.resizeCanvas(w, h); };
+    p.windowResized = syncSize;
     p.draw = () => {
       p.clear();
       const { points, now, windowSec, refHz } = getSeries();
@@ -43,4 +52,7 @@ export function createSparkline(parentEl, getSeries) {
       }
     };
   });
+  const origRemove = instance.remove.bind(instance);
+  instance.remove = () => { resizeObserver?.disconnect(); resizeObserver = null; origRemove(); };
+  return instance;
 }

@@ -5,8 +5,8 @@ import { THEME, SERIES_COLORS } from '../js/config.js';
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
 
-// tokens.css 의 밝은 테마 토큰 블록 → { 변수: 값 } (var() 는 끝까지 풀기)
-function lightTokens() {
+// tokens.css 의 :root 테마 토큰 블록 → { 변수: 값 } (var() 는 끝까지 풀기)
+function themeTokens() {
   const css = read('../css/tokens.css');
   const start = css.indexOf(':root');
   assert.ok(start >= 0, 'tokens.css 에 :root 토큰 블록이 있어야 함');
@@ -16,8 +16,8 @@ function lightTokens() {
   return Object.fromEntries(Object.keys(raw).map((k) => [k, resolve(raw[k]).toLowerCase()]));
 }
 
-test('light tokens match the JS config used by p5 drawings', () => {
-  const t = lightTokens();
+test('theme tokens match the JS config used by p5 drawings', () => {
+  const t = themeTokens();
   const pairs = {
     '--background': THEME.bg, '--card': THEME.card, '--muted': THEME.muted, '--border': THEME.border,
     '--foreground': THEME.text, '--muted-foreground': THEME.mutedText,

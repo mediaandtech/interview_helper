@@ -40,6 +40,10 @@ export const GAZE = {
   // ── 재보정 안내 ──
   recalibSizeRatio: 0.25, // 얼굴 크기(눈 사이 거리)가 보정 때보다 이 비율 이상 달라지면
   recalibSec: 3,          // 이 시간 이상 이어질 때 재보정 안내
+
+  // ── 2D 화면 매핑 · 고개 보상 ──
+  headFovXDeg: 40,        // 일반 노트북 화면 가로 시야각 근사(도) — 고개 회전에 따른 시선 이동 보상
+  headFovYDeg: 28,        // 일반 노트북 화면 세로 시야각 근사(도)
 };
 
 /** 정밀 보정(선택) */
@@ -51,6 +55,9 @@ export const PRECISE = {
   maxHeadStdDeg: 2,    // 창 안 고개 각도 표준편차가 이보다 크면 '움직임'
   maxIrisStd: 0.04,    // 창 안 홍채 위치 표준편차가 이보다 크면 '움직임'
   minSeparation: 2,    // 방향 간 거리/표준편차가 이보다 작으면 구분 어려움
+  valSettleSec: 0.5,   // 검증 지점 안정 대기 시간
+  valMinSamples: 10,   // 검증 지점당 표본 수
+  valMaxSec: 5,        // 검증 지점 제한 시간
 };
 
 /** 목소리 크기 (보정 때 잰 기준 음량 대비 dB) */
@@ -97,14 +104,16 @@ export const UI = {
 
 /** 디자인 토큰 — css/tokens.css 의 :root 값과 같아야 합니다(p5 그림용). tests/tokens.test.js 가 확인 */
 export const THEME = {
-  bg: '#f4f3ee',
-  card: '#ffffff',
-  muted: '#edf1ec',      // 면(배지·트랙)
-  border: '#dce3dc',
-  text: '#153831',
-  mutedText: '#54665f',  // 보조 글자
-  video: '#10241f',
-  accent: '#12715b',     // 눈 방향 화살표·데모 안내 (= --chart-1)
+  bg: '#11141a',
+  card: '#181c24',
+  muted: '#222733',      // 면(배지·트랙)
+  border: '#2c3344',
+  text: '#eef2f8',
+  mutedText: '#94a0b8',  // 보조 글자
+  video: '#080a0e',
+  accent: '#60a5fa',     // 눈 방향 화살표·데모 안내 (= --chart-1)
+  tooltipBg: '#0c0e12',
+  tooltipSub: '#93c5fd',
 };
 
 /** 상태색 — 시선 인식 테스트(장치 점검) 화면에서만 사용. 측정값 화면은 중립 */
@@ -115,14 +124,14 @@ export const STATUS_COLORS = {
   idle: '#a1a1a1',
 };
 
-/** 그래프 색 (= Basecoat --chart-*) */
+/** 그래프 색 (= tokens.css --chart-*) */
 export const SERIES_COLORS = {
-  rate: '#12715b',
-  volume: '#429b82',
-  pitch: '#12715b',
-  gazeIn: '#81bba3',
-  gazeOut: '#879b90',
-  gazeNone: '#e1e9e1',
-  yaw: '#8bbba3',
-  pitchAngle: '#337b65',
+  rate: '#60a5fa',
+  volume: '#38bdf8',
+  pitch: '#60a5fa',
+  gazeIn: '#818cf8',
+  gazeOut: '#475569',
+  gazeNone: '#222733',
+  yaw: '#818cf8',
+  pitchAngle: '#38bdf8',
 };

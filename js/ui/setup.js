@@ -1,5 +1,5 @@
 import { setupView } from './views.js';
-// ① 설정 화면: 발표 유형, 발표 시간, 준비 확인(보정)
+// ① 3단계 스텝별 연습 준비: 1. 연습 설정 → 2. 장치 확인 → 3. 시선 개인화 & 시작
 import { PRESETS, CALIB, GAZE } from '../config.js';
 import { calibrateVoice } from '../analysis/audio-math.js';
 import { startAudio } from '../sensors/audio.js';
@@ -7,11 +7,12 @@ import { initGaze } from '../sensors/gaze.js';
 import { createWebcamSketch } from './webcam-sketch.js';
 import { createDemoAudio, createDemoGaze, DEMO_CALIB } from '../sensors/demo.js';
 import { frameFeature, computeBasicCalibration, calibrationCompatible } from '../analysis/calibration.js';
+import { predictScreenGaze } from '../analysis/gaze-screen-model.js';
+import { saveGazeProfile, loadGazeProfile, clearGazeProfile, realignCalibration } from '../analysis/gaze-profile.js';
 import { showPreciseCalibration } from './precise-calibration.js';
 import { debugLine } from './app.js';
-import { button, card, field, switchField, segmented, checklist, bindTabs } from './components.js';
+import { button, bindTabs, bindDialogs, icon } from './components.js';
 
-const READ_TEXT = '안녕하세요, 지금부터 발표를 시작하겠습니다.';
 const MSG = {
   denied: '주소창 왼쪽 자물쇠 아이콘에서 카메라/마이크를 허용한 뒤 다시 시도해 주세요.',
   nodevice: '장치를 찾을 수 없어요. 연결 상태를 확인해 주세요.',
@@ -41,11 +42,10 @@ const sleepFrames = (ms, onFrame) => new Promise((resolve) => {
 
 function template() { return setupView(state); }
 
-/** 상단 바 오른쪽: 보조 동작은 눈에 덜 띄게(ghost) */
+/** 상단 바 오른쪽: 중복 제거 — 데모 체험과 로컬 안내 아이콘만 유지 */
 function topActions() {
-  return `${button({ label: '최근 기록 분석으로', id: 'last-review', variant: 'ghost', attrs: app.lastReview ? '' : 'hidden' })}
-    ${button({ label: '시선 인식 테스트', id: 'gaze-test', variant: 'ghost', attrs: 'title="고개·눈 방향이 맞게 잡히는지 단계별로 점검합니다"' })}
-    ${button({ label: '데모로 체험', id: 'demo-start', variant: 'ghost', attrs: 'title="카메라·마이크 없이 가상 데이터로 흐름을 체험합니다"' })}`;
+  return `${button({ label: '데모 체험', id: 'demo-start', variant: 'outline', size: 'sm', attrs: 'title="카메라·마이크 없이 가상 데이터로 체험합니다"' })}
+    <button type="button" class="icon-btn" id="open-privacy" title="로컬 처리 및 보관 안내" aria-label="로컬 처리 및 보관 안내">${icon('info', 16)}</button>`;
 }
 
 function readForm() {
@@ -58,9 +58,15 @@ function readForm() {
   const durationSec = Math.min(30 * 60, Math.max(60, m * 60 + s));
   let rateMin = num('#rate-min', p.rateMin), rateMax = num('#rate-max', p.rateMax);
   if (rateMin > rateMax) [rateMin, rateMax] = [rateMax, rateMin];
-  const gazeLimits = { yawDeg: Math.min(90,Math.max(1,num('#gaze-yaw',GAZE.yawDeg))), pitchDeg: Math.min(90,Math.max(1,num('#gaze-pitch',GAZE.pitchDeg))) };
+  const gazeLimits = { yawDeg: Math.min(90, Math.max(1, num('#gaze-yaw', GAZE.yawDeg))), pitchDeg: Math.min(90, Math.max(1, num('#gaze-pitch', GAZE.pitchDeg))) };
   rateMin = Math.max(1, Math.min(1000, rateMin)); rateMax = Math.max(rateMin, Math.min(1000, rateMax));
-  return { presetKey: state.presetKey, durationSec, rateMin, rateMax, gazeLimits, eyeMethod:root.querySelector('#eye-method').value, question: root.querySelector('#question').value.trim(), recordAnswer: root.querySelector('#record-answer').checked, focusMode: root.querySelector('#focus-mode').checked };
+  return {
+    presetKey: state.presetKey, durationSec, rateMin, rateMax, gazeLimits,
+    eyeMethod: root.querySelector('#eye-method').value,
+    question: root.querySelector('#question').value.trim(),
+    recordAnswer: root.querySelector('#record-answer').checked,
+    focusMode: root.querySelector('#focus-mode').checked,
+  };
 }
 
 function applyPreset(key) {
@@ -69,7 +75,6 @@ function applyPreset(key) {
   root.querySelectorAll('.segmented [role=tab]').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.value === key)));
   root.querySelector('#rate-min').value = p.rateMin;
   root.querySelector('#rate-max').value = p.rateMax;
-
 }
 
 function setStep(name, cls, hint = '') {
@@ -79,26 +84,126 @@ function setStep(name, cls, hint = '') {
   li.querySelector('.hint').textContent = hint;
 }
 
+function setChip(id, chipState, label) {
+  const el = root.querySelector(`#${id}`);
+  if (!el) return;
+  el.dataset.state = chipState;
+  const span = el.querySelector('span');
+  if (span) span.textContent = label;
+}
+
 function setProgress(f) { root.querySelector('.progress > span').style.width = `${Math.round(f * 100)}%`; }
+
+function isReady() {
+  const { audio, gaze } = app.sensors;
+  const faceOk = !gaze || state.calib.yaw0 != null;
+  const voiceOk = !audio || state.calib.baseDb != null;
+  return state.tried && faceOk && voiceOk && !state.running;
+}
+
+function setWizardStep(stepNum) {
+  const n = Math.max(1, Math.min(3, stepNum));
+  if (n === 3 && !isReady()) return;
+  state.wizardStep = n;
+  const container = root.querySelector('.setup');
+  container.dataset.wizardStep = String(n);
+  root.querySelectorAll('[data-panel]').forEach((el) => { el.hidden = Number(el.dataset.panel) !== n; });
+  root.querySelectorAll('[data-step-jump]').forEach((btn) => {
+    const k = Number(btn.dataset.stepJump);
+    btn.setAttribute('aria-current', k === n ? 'step' : 'false');
+    btn.dataset.done = String(k < n || (k === 2 && isReady()));
+    btn.disabled = (k === 3 && !isReady()) || state.running;
+  });
+  if (n === 2) requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
+  syncProfileUi();
+}
+
+function updateMiniVerify(screen) {
+  const box = root?.querySelector('#setup-gaze-verify');
+  if (!box || box.hidden) return;
+  const lensEl = box.querySelector('#setup-mini-lens');
+  const dot = box.querySelector('#setup-gaze-dot');
+  const zoneEl = box.querySelector('#setup-gaze-zone');
+  box.querySelectorAll('.mini-cell').forEach((c) => { c.dataset.active = 'false'; });
+  if (!screen) {
+    lensEl.dataset.active = 'false';
+    dot.hidden = true;
+    zoneEl.textContent = '시선 표본 대기 중';
+    return;
+  }
+  lensEl.dataset.active = String(!!screen.isLens);
+  if (!screen.isLens && screen.cell) {
+    const active = box.querySelector(`.mini-cell[data-cell="${screen.cell.col},${screen.cell.row}"]`);
+    if (active) active.dataset.active = 'true';
+  }
+  dot.hidden = false;
+  dot.style.left = `${Math.max(4, Math.min(96, screen.x * 100))}%`;
+  dot.style.top = `${Math.max(4, Math.min(96, screen.y * 100))}%`;
+  zoneEl.textContent = `${screen.zoneLabel} · 눈 이동 ${screen.irisDist.toFixed(2)}`;
+}
+
+function syncProfileUi() {
+  if (!root) return;
+  const verify = root.querySelector('#setup-gaze-verify');
+  if (verify) verify.hidden = !(state.calib.screenModel?.usable && app.sensors.gaze && !app.sensors.gaze.demo);
+  const clearBtn = root.querySelector('#clear-profile');
+  if (clearBtn) clearBtn.hidden = !loadGazeProfile();
+  const clearPrecise = root.querySelector('#precise-clear');
+  if (clearPrecise) clearPrecise.hidden = state.calib.kind !== 'precise';
+}
 
 function updateStart() {
   const btn = root.querySelector('#start');
+  const calibBtn = root.querySelector('#calib-run');
+  const next2Btn = root.querySelector('#step-next-2');
+  const overlay = root.querySelector('#calib-overlay');
   const { audio, gaze } = app.sensors;
   root.querySelector('#precise-run').disabled = !gaze || state.calib.yaw0 == null || state.running || gaze.demo;
   root.querySelector('#precise-clear').disabled = !state.basicCalib || state.running || state.calib.kind !== 'precise';
   const faceOk = !gaze || state.calib.yaw0 != null;
   const voiceOk = !audio || state.calib.baseDb != null;
   const tried = state.tried;
-  btn.disabled = !(tried && faceOk && voiceOk) || state.running;
+  const ready = isReady();
+  btn.disabled = !ready;
   root.querySelector('#setup-preview').dataset.ready = String(!!gaze);
-  root.querySelector('#start-hint').textContent = state.running ? '장치를 확인하고 있습니다. 안내에 따라 정면을 보고 문장을 읽어 주세요.' : !tried ? '먼저 카메라 · 마이크 확인을 진행해 주세요.' : !faceOk || !voiceOk ? '확인이 끝나지 않았습니다. 안내를 확인하고 다시 시도해 주세요.' : '준비가 끝났습니다. 시작하면 3초 후 측정을 시작합니다.';
-  if (!tried) { btn.textContent = '모니터링 시작'; return; }
+
+  if (state.running) {
+    setChip('chip-cam', gaze ? 'active' : 'idle', gaze ? '카메라 확인 중…' : '카메라 연결 중…');
+    setChip('chip-mic', audio ? 'active' : 'idle', audio ? '마이크 확인 중…' : '마이크 연결 중…');
+  } else if (!tried) {
+    setChip('chip-cam', 'idle', '카메라');
+    setChip('chip-mic', 'idle', '마이크');
+  } else {
+    setChip('chip-cam', gaze ? (faceOk ? 'ok' : 'warn') : 'off', gaze ? (faceOk ? (state.calib.kind === 'precise' ? '시선 개인화됨' : '카메라 준비됨') : '정면 인식 실패') : '카메라 없음');
+    setChip('chip-mic', audio ? (voiceOk ? 'ok' : 'warn') : 'off', audio ? (voiceOk ? `마이크 ${state.calib.baseDb.toFixed(0)} dB` : '목소리 미감지') : '마이크 없음');
+  }
+
+  if (overlay) {
+    overlay.dataset.phase = state.running ? 'running' : !tried ? 'idle' : ready ? 'done' : 'issue';
+  }
+  if (next2Btn) next2Btn.hidden = !ready;
+  if (ready) calibBtn.setAttribute('data-variant', 'outline');
+  else calibBtn.removeAttribute('data-variant');
+
+  root.querySelectorAll('[data-step-jump]').forEach((b) => {
+    const k = Number(b.dataset.stepJump);
+    b.disabled = (k === 3 && !ready) || state.running;
+    b.dataset.done = String(k < state.wizardStep || (k === 2 && ready));
+  });
+
+  root.querySelector('#start-hint').textContent = state.running
+    ? '장치를 확인하고 있습니다.'
+    : !ready
+      ? '먼저 2단계에서 카메라 · 마이크 확인을 마쳐 주세요.'
+      : '준비가 끝났습니다. 시작하면 3초 후 측정을 시작합니다.';
+
+  if (!tried) { btn.textContent = '모니터링 시작'; syncProfileUi(); return; }
   const missing = [!gaze && '카메라', !audio && '마이크'].filter(Boolean);
   btn.textContent = missing.length ? `${missing.join('·')} 없이 모니터링 시작` : '모니터링 시작';
+  syncProfileUi();
 }
 
 function stopDemoSensors() {
-  // 데모 센서가 남아 있으면 실제 센서를 새로 엽니다
   if (app.sensors.audio?.demo) app.sensors.audio = null;
   if (app.sensors.gaze?.demo) app.sensors.gaze = null;
 }
@@ -123,9 +228,9 @@ async function openSensors(token) {
     acquire(app.sensors.audio, startAudio),
     acquire(app.sensors.gaze, initGaze),
   ]);
-  for (const r of [a,g]) if (r.status === 'fulfilled') openingSensors.delete(r.value);
+  for (const r of [a, g]) if (r.status === 'fulfilled') openingSensors.delete(r.value);
   if (token !== generation) {
-    for (const r of [a,g]) if (r.status === 'fulfilled') r.value.stop();
+    for (const r of [a, g]) if (r.status === 'fulfilled') r.value.stop();
     return null;
   }
   app.sensors.audio = a.status === 'fulfilled' ? a.value : null;
@@ -138,34 +243,33 @@ async function runCalibration() {
   state.running = true; btn.disabled = true; updateStart();
   btn.textContent = '장치 켜는 중…';
   const token = generation;
-  const voice={baseDb:state.calib.baseDb,baseHz:state.calib.baseHz};
-  state.calib={yaw0:null,pitch0:0,eye0:null,...voice};
-  state.basicCalib=null;
-  root.querySelector('#precise-status').textContent='기본 보정 기준을 다시 측정 중입니다.';
+  const voice = { baseDb: state.calib.baseDb, baseHz: state.calib.baseHz };
+  state.calib = { yaw0: null, pitch0: 0, eye0: null, ...voice };
+  state.basicCalib = null;
+  root.querySelector('#precise-status').textContent = '기본 보정 기준을 다시 측정 중입니다.';
   const opened = await openSensors(token);
   if (!opened || token !== generation || !root) return;
-  const { audioErr, gazeErr } = opened; // 화면을 떠남
+  const { audioErr, gazeErr } = opened;
   const { audio, gaze } = app.sensors;
 
-  // 1단계: 정면 기준 (같은 시간 동안 주변 소음도 잼)
   gaze?.setBase?.(null);
   const noise = [];
   if (gaze) {
     setStep('face', 'active', '');
     btn.textContent = '정면 측정 중…';
-    const features=[];
+    const features = [];
     await sleepFrames(CALIB.faceSec * 1000, (now, f) => {
       setProgress(f * 0.33);
       const d = gaze.detect(now);
       state.landmarks = d.landmarks;
-      if (audio) { const db=audio.read(null).db; if(db!=null) noise.push(db); }
-      const feature=frameFeature(d); if(!feature.issue) features.push(feature);
+      if (audio) { const db = audio.read(null).db; if (db != null) noise.push(db); }
+      const feature = frameFeature(d); if (!feature.issue) features.push(feature);
     });
     if (token !== generation) return;
-    const basic=computeBasicCalibration(features);
+    const basic = computeBasicCalibration(features);
     if (basic) {
-      Object.assign(state.calib,basic);
-      state.basicCalib=structuredClone(state.calib);
+      Object.assign(state.calib, basic);
+      state.basicCalib = structuredClone(state.calib);
       gaze.setBase?.(state.calib);
       setStep('face', 'done', '정면 위치를 기록했어요.');
     } else {
@@ -174,18 +278,16 @@ async function runCalibration() {
     }
   } else {
     setStep('face', 'fail', MSG[gazeErr] ?? MSG.error);
-    // 카메라가 없어도 주변 소음은 재야 목소리 기준이 소음에 끌려가지 않음
     if (audio) {
-      btn.textContent = '주변 소음 측정 중… 잠시 조용히';
+      btn.textContent = '주변 소음 측정 중…';
       await sleepFrames(CALIB.faceSec * 1000, (now, f) => { setProgress(f * 0.33); noise.push(audio.read(null).db); });
     }
   }
 
   if (token !== generation) return;
-  // 2단계: 기준 음량·음높이
   if (audio) {
     setStep('voice', 'active', '');
-    btn.textContent = '듣는 중… 문장을 읽어 주세요';
+    btn.textContent = '문장을 읽어 주세요…';
     const frames = [];
     await sleepFrames(CALIB.readSec * 1000, (now, f) => {
       setProgress(0.33 + f * 0.67);
@@ -199,7 +301,7 @@ async function runCalibration() {
     if (v) {
       state.calib.baseDb = v.baseDb;
       state.calib.baseHz = v.baseHz;
-      setStep('voice', 'done', `기준 음량 ${state.calib.baseDb.toFixed(0)} dB${state.calib.baseHz ? ` · 기준 음높이 ${Math.round(state.calib.baseHz)} Hz` : ''}`);
+      setStep('voice', 'done', `기준 음량 ${state.calib.baseDb.toFixed(0)} dB`);
     } else {
       state.calib.baseDb = null;
       setStep('voice', 'fail', MSG.noVoice);
@@ -210,64 +312,127 @@ async function runCalibration() {
 
   setProgress(1);
   state.tried = true; state.running = false;
-  if(state.calib.yaw0!=null) state.basicCalib=structuredClone(state.calib);
-  const reused=calibrationCompatible(state.calib,state.savedPrecise);
-  if(reused) {state.calib={...state.savedPrecise,baseDb:state.calib.baseDb,baseHz:state.calib.baseHz};gaze?.setBase?.(state.calib);}
+  if (state.calib.yaw0 != null) state.basicCalib = structuredClone(state.calib);
+  const reused = calibrationCompatible(state.calib, state.savedPrecise);
+  const aligned = !reused && state.calib.yaw0 != null ? realignCalibration(state.savedPrecise, state.calib) : null;
+  if (reused) {
+    state.calib = { ...state.savedPrecise, baseDb: state.calib.baseDb, baseHz: state.calib.baseHz };
+    gaze?.setBase?.(state.calib);
+  } else if (aligned) {
+    state.calib = { ...aligned, baseDb: state.calib.baseDb, baseHz: state.calib.baseHz };
+    gaze?.setBase?.(state.calib);
+  }
   btn.disabled = false; btn.textContent = '다시 측정';
-  if(state.calib.yaw0!=null) root.querySelector('#precise-status').textContent=reused?'렌즈 표본과 얼굴 크기를 확인해 이전 정밀 보정을 유지했습니다.':'기본 정면 기준을 기록했습니다. 필요하면 정밀 시선 보정을 진행하세요.';
+  if (state.calib.yaw0 != null) {
+    const valNote = state.calib.validation ? ` (검증 오차 ${(state.calib.validation.meanError * 100).toFixed(1)}% · 적중 ${state.calib.validation.zoneMatchPct.toFixed(0)}%)` : '';
+    root.querySelector('#precise-status').textContent = reused
+      ? `이전 개인화 보정을 유지했습니다.${valNote}`
+      : aligned
+        ? `저장된 개인화 프로필을 현재 자세에 맞춰 자동 정렬·유지했습니다 (고개 ${aligned.realignShift.yaw >= 0 ? '+' : ''}${aligned.realignShift.yaw.toFixed(1)}°, 홍채 ${aligned.realignShift.iris.toFixed(3)} 보정).`
+        : '기본 정면 기준을 기록했습니다. 원하면 10지점 시선 개인화 보정을 진행하거나 바로 모니터링을 시작하세요.';
+  }
   updateStart();
 }
 
 async function runPrecise() {
-  if(state.running || !app.sensors.gaze) return;
-  const token=generation;
-  state.running=true; root.querySelector('#calib-run').disabled=true; updateStart();
-  const controller=new AbortController();
-  preciseController=controller;
-  const oldBase=state.calib;
+  if (state.running || !app.sensors.gaze) return;
+  const settingsModal = root.querySelector('#setup-settings-modal');
+  if (settingsModal?.open) settingsModal.close();
+  const token = generation;
+  state.running = true; root.querySelector('#calib-run').disabled = true; updateStart();
+  const controller = new AbortController();
+  preciseController = controller;
+  const oldBase = state.calib;
   app.sensors.gaze.setBase?.(null);
   try {
-    const result=await showPreciseCalibration(app.sensors.gaze,{signal:controller.signal,onFrame:d=>{state.landmarks=d.landmarks;}});
-    if(token!==generation) return;
-    const status=root.querySelector('#precise-status');
-    if(result.cancelled) status.textContent='정밀 보정을 취소했습니다. 이전 기준을 유지합니다.';
-    else if(result.calib.quality!=='ok') {
-      status.textContent=`보정 표본 또는 방향 구분이 부족합니다 (${(result.calib.missing??result.calib.weak).join(', ')}). 이전 기준을 유지합니다. 다시 시도할 수 있습니다.`;
+    const result = await showPreciseCalibration(app.sensors.gaze, { signal: controller.signal, onFrame: (d) => { state.landmarks = d.landmarks; } });
+    if (token !== generation) return;
+    const status = root.querySelector('#precise-status');
+    const usablePartial = result.calib?.quality === 'partial' && result.calib?.screenModel?.usable;
+    if (result.cancelled) status.textContent = '정밀 보정을 취소했습니다. 이전 기준을 유지합니다.';
+    else if (result.calib.quality !== 'ok' && !usablePartial) {
+      status.textContent = `보정 표본 또는 방향 구분이 부족합니다 (${(result.calib.missing ?? result.calib.weak).join(', ')}). 이전 기준을 유지합니다. 다시 시도할 수 있습니다.`;
     } else {
-      const voice={baseDb:state.calib.baseDb,baseHz:state.calib.baseHz};
-      state.calib={...result.calib,...voice};state.savedPrecise=structuredClone(state.calib);
-      status.textContent='렌즈·화면 중앙·네 방향 기준을 기록했습니다. 별도의 시선 인식 테스트에서 두 방식을 비교하세요.';
+      const voice = { baseDb: state.calib.baseDb, baseHz: state.calib.baseHz };
+      state.calib = { ...result.calib, ...voice }; state.savedPrecise = structuredClone(state.calib);
+      if (root.querySelector('#save-profile')?.checked) saveGazeProfile(state.calib);
+      const val = state.calib.validation;
+      const valSummary = val ? ` · 검증 오차 ${(val.meanError * 100).toFixed(1)}% · 영역 적중 ${val.zoneMatchPct.toFixed(0)}%` : '';
+      const modelSummary = state.calib.screenModel?.usable ? `${state.calib.screenModel.targetCount}지점 개인화 화면 모델 적용` : '개인별 정밀 보정 완료';
+      status.textContent = `${modelSummary}${valSummary}. 아래 미니 맵에서 눈동자를 움직여 정확도를 바로 확인해 보세요.`;
     }
-  } catch(err) {
-    console.warn('[setup] precise calibration failed:',err);
-    if(token===generation) root.querySelector('#precise-status').textContent='정밀 보정을 마치지 못했습니다. 이전 기준으로 다시 시도할 수 있습니다.';
+  } catch (err) {
+    console.warn('[setup] precise calibration failed:', err);
+    if (token === generation) root.querySelector('#precise-status').textContent = '정밀 보정을 마치지 못했습니다. 이전 기준으로 다시 시도할 수 있습니다.';
   } finally {
-    if(token===generation) {
-      app.sensors.gaze?.setBase?.(state.calib??oldBase);state.running=false;
-      root.querySelector('#calib-run').disabled=false;updateStart();
+    if (token === generation) {
+      app.sensors.gaze?.setBase?.(state.calib ?? oldBase); state.running = false;
+      root.querySelector('#calib-run').disabled = false; updateStart();
     }
-    if(preciseController===controller) preciseController=null;
+    if (preciseController === controller) preciseController = null;
   }
 }
 
-export function enter(appRef) {
+export function enter(appRef, payload = {}) {
   generation++;
   app = appRef;
   root = document.getElementById('screen-setup');
-  state = { presetKey: app.settings?.presetKey ?? 'interview', calib: { yaw0: null, pitch0: 0, eye0: null, baseDb: null, baseHz: null },
-    tried: false, running: false, landmarks: null, savedPrecise:app.settings?.calib?.kind==='precise'?structuredClone(app.settings.calib):null };
+  const storedProfile = loadGazeProfile();
+  const initialStep = payload?.step === 2 ? 2 : 1;
+  state = {
+    wizardStep: initialStep,
+    presetKey: app.settings?.presetKey ?? 'interview',
+    calib: { yaw0: null, pitch0: 0, eye0: null, baseDb: null, baseHz: null },
+    tried: false, running: false, landmarks: null,
+    savedPrecise: app.settings?.calib?.kind === 'precise'
+      ? structuredClone(app.settings.calib)
+      : storedProfile?.calib ? structuredClone(storedProfile.calib) : null,
+  };
   root.innerHTML = template();
   document.getElementById('topbar-right').innerHTML = topActions();
   bindTabs(root);
+  bindDialogs(root);
+
+  root.querySelector('#open-settings').onclick = () => root.querySelector('#setup-settings-modal').showModal();
+  document.getElementById('topbar-right').querySelector('#open-privacy').onclick = () => root.querySelector('#privacy-modal').showModal();
+  document.getElementById('topbar-right').querySelector('#demo-start').addEventListener('click', startDemo);
+
+  const saveCheck = root.querySelector('#save-profile');
+  if (saveCheck) {
+    saveCheck.checked = !!storedProfile;
+    saveCheck.addEventListener('change', () => {
+      if (saveCheck.checked) {
+        if (state.calib.kind === 'precise') saveGazeProfile(state.calib);
+      } else {
+        clearGazeProfile();
+      }
+      syncProfileUi();
+    });
+  }
+  const clearProfileBtn = root.querySelector('#clear-profile');
+  if (clearProfileBtn) {
+    clearProfileBtn.onclick = () => {
+      clearGazeProfile();
+      if (saveCheck) saveCheck.checked = false;
+      root.querySelector('#precise-status').textContent = '브라우저에 저장된 개인화 프로필을 삭제했습니다.';
+      syncProfileUi();
+    };
+  }
 
   applyPreset(state.presetKey);
-  root.querySelector('#eye-method').value=app.settings?.eyeMethod??'blendshape';
-  root.querySelector('#precise-run').onclick=runPrecise;
-  root.querySelector('#precise-clear').onclick=()=>{state.calib=structuredClone(state.basicCalib);state.savedPrecise=null;app.sensors.gaze?.setBase?.(state.calib);root.querySelector('#precise-status').textContent='기본 보정 기준으로 돌아왔습니다.';updateStart();};
+  root.querySelector('#eye-method').value = app.settings?.eyeMethod ?? 'blendshape';
+  root.querySelector('#precise-run').onclick = runPrecise;
+  root.querySelector('#precise-clear').onclick = () => {
+    state.calib = structuredClone(state.basicCalib);
+    state.savedPrecise = null;
+    app.sensors.gaze?.setBase?.(state.calib);
+    root.querySelector('#precise-status').textContent = '기본 보정 기준으로 돌아왔습니다.';
+    updateStart();
+  };
   root.querySelector('#question').value = app.settings?.question ?? '';
   root.querySelector('#record-answer').checked = app.settings?.recordAnswer ?? false;
   root.querySelector('#focus-mode').checked = app.settings?.focusMode ?? false;
-  for (const [id,key] of [['rate-min','rateMin'],['rate-max','rateMax']]) if (app.settings?.[key] != null) root.querySelector('#'+id).value = app.settings[key];
+  for (const [id, key] of [['rate-min', 'rateMin'], ['rate-max', 'rateMax']]) if (app.settings?.[key] != null) root.querySelector('#' + id).value = app.settings[key];
   root.querySelector('#gaze-yaw').value = app.settings?.gazeLimits?.yawDeg ?? GAZE.yawDeg;
   root.querySelector('#gaze-pitch').value = app.settings?.gazeLimits?.pitchDeg ?? GAZE.pitchDeg;
   const dur = app.settings?.durationSec ?? 120;
@@ -275,31 +440,63 @@ export function enter(appRef) {
   root.querySelector('#dur-s').value = dur % 60;
 
   root.querySelector('.segmented').addEventListener('change', (e) => applyPreset(e.detail.value));
-  const top = document.getElementById('topbar-right');
-  top.querySelector('#last-review').onclick = () => { app.settings = { ...app.settings, ...readForm() }; app.go('report'); };
   root.querySelector('#calib-run').addEventListener('click', runCalibration);
-  top.querySelector('#demo-start').addEventListener('click', startDemo);
-  top.querySelector('#gaze-test').addEventListener('click', () => { app.settings = { ...readForm(), calib:state.calib.yaw0!=null?{...structuredClone(state.calib),gazeLimits:readForm().gazeLimits}:null }; app.go('gazetest'); });
-  if (app.demo && !app.demoAutoStarted) { app.demoAutoStarted = true; startDemo(); return; } // ?demo=1
+
+  // 스텝 전환 버튼 및 상단 스테퍼 연결
+  root.querySelector('#step-next-1').onclick = () => setWizardStep(2);
+  root.querySelector('#step-back-2').onclick = () => setWizardStep(1);
+  root.querySelector('#step-next-2').onclick = () => setWizardStep(3);
+  root.querySelector('#step-back-3').onclick = () => setWizardStep(2);
+  root.querySelectorAll('[data-step-jump]').forEach((b) => {
+    b.onclick = () => setWizardStep(Number(b.dataset.stepJump));
+  });
+
+  // 좌측 레일로 시선 점검·리포트 이동 시 현재 입력값과 보정값을 보존
+  app.onNavigate = (dest) => {
+    if (!root) return;
+    const form = readForm();
+    if (dest === 'gazetest') {
+      app.settings = { ...form, calib: state.calib.yaw0 != null ? { ...structuredClone(state.calib), gazeLimits: form.gazeLimits } : null };
+    } else if (dest === 'report') {
+      app.settings = { ...app.settings, ...form };
+    }
+  };
+
+  if (app.demo && !app.demoAutoStarted) { app.demoAutoStarted = true; startDemo(); return; }
+
   root.querySelector('#start').addEventListener('click', () => {
     const c = state.calib;
     const form = readForm();
-    app.settings = { ...form, calib: { ...c, gazeLimits: form.gazeLimits, eyeMethod:form.eyeMethod,
-      baseDb: app.sensors.audio ? c.baseDb : null, baseHz: c.baseHz,
-      yaw0: c.yaw0 ?? 0, pitch0: c.pitch0 ?? 0, eye0: c.eye0 ?? { down: 0, up: 0, left: 0, right: 0 },
-    } };
+    app.settings = {
+      ...form,
+      calib: {
+        ...c, gazeLimits: form.gazeLimits, eyeMethod: form.eyeMethod,
+        baseDb: app.sensors.audio ? c.baseDb : null, baseHz: c.baseHz,
+        yaw0: c.yaw0 ?? 0, pitch0: c.pitch0 ?? 0, eye0: c.eye0 ?? { down: 0, up: 0, left: 0, right: 0 },
+      },
+    };
     app.go('practice');
   });
 
+  setWizardStep(initialStep);
+  updateStart();
+
   sketch = createWebcamSketch(root.querySelector('#setup-preview'), () => {
     const g = app.sensors.gaze;
-    if (g && !state.running) state.landmarks = g.detect(performance.now()).landmarks;
+    if (g && !state.running) {
+      const d = g.detect(performance.now());
+      state.landmarks = d.landmarks;
+      if (state.wizardStep === 3 && state.calib.screenModel?.usable) {
+        updateMiniVerify(d.face ? predictScreenGaze(d.face, state.calib) : null);
+      }
+    }
     return { video: g?.video ?? null, landmarks: state.landmarks, status: 'idle', neutral: true, dir: 'front' };
   });
 }
 
 export function leave(next) {
   generation++;
+  app.onNavigate = null;
   preciseController?.abort();
   cancelFrames?.(); cancelFrames = null;
   for (const sensor of openingSensors) sensor.stop?.();

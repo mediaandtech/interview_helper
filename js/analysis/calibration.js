@@ -1,9 +1,15 @@
-// 개인별 다지점 정밀 보정(선택): 카메라 렌즈·화면 중앙·좌우·상하를 차례로 보며 표본을 모으고 개인 경계를 계산합니다.
+// 개인별 다지점 정밀 보정(선택): 카메라 렌즈·화면 그리드를 보며 표본을 모으고 개인 경계 + 2D 화면 회귀 모델을 계산합니다.
 // 시간이 지났다는 이유만으로 완료하지 않습니다. 유효하고 안정적인 표본이 충분해야 그 방향이 끝납니다.
 import { GAZE, PRECISE } from '../config.js';
 import { IRIS_DIRS } from './iris-model.js';
+import {
+  CALIB_TARGETS_FULL, VALIDATION_TARGETS,
+  fitScreenGazeModel, predictScreenGaze, evaluateScreenValidation,
+} from './gaze-screen-model.js';
 
-/** pos: 화면 안 위치(0~1). lens는 화면 위 가장자리(카메라 쪽) */
+export { CALIB_TARGETS_FULL, VALIDATION_TARGETS };
+
+/** 기본 6지점(하위 호환 및 빠른 테스트용). 정밀 보정 UI는 10지점 CALIB_TARGETS_FULL을 사용 */
 export const CALIB_TARGETS = [
   { id: 'lens',   title: '카메라 렌즈',   say: '화면 위쪽의 카메라 렌즈를 보세요', pos: { x: 0.5, y: 0 } },
   { id: 'center', title: '화면 가운데',   say: '가운데 점을 보세요', pos: { x: 0.5, y: 0.5 } },
@@ -111,7 +117,7 @@ const AXIS = { left: ['x', -1], right: ['x', 1], up: ['y', -1], down: ['y', 1] }
 const SD_FLOOR = 0.005;
 
 /**
- * 방향별 표본 → 보정값.
+ * 방향별 표본 → 보정값 (개인 경계 + 2D 화면 시선 회귀 모델).
  * quality: 'ok' | 'partial'(일부 방향 구분 어려움) | 'insufficient'(렌즈·중앙 기준 부족: 적용하지 않음)
  * @param {Record<string, object[]>} byTarget  frameFeature 표본 배열
  */
@@ -131,6 +137,8 @@ export function computeCalibration(byTarget) {
   }
 
   // 홍채: 눈마다 정면 구역(렌즈~중앙)과 방향별 경계
+  // 주의: 상단 웹캠 노트북에서는 lens(y=-0.05)가 화면 상단 up(y=0.10)보다 위에 있으므로
+  //       up 분리도는 fr.yMin뿐 아니라 화면 중앙(center)과의 수직 분리도도 함께 평가합니다.
   const iris = {}, sepIris = Object.fromEntries(IRIS_DIRS.map((d) => [d, []]));
   for (const s of SIDES) {
     const l = eyeStats(lens, s), c = eyeStats(center, s);
@@ -142,10 +150,19 @@ export function computeCalibration(byTarget) {
       const edge = sign < 0 ? fr[`${ax}Min`] : fr[`${ax}Max`];
       const st = enough(d) ? eyeStats(byTarget[d], s) : null;
       const sdF = (l[`s${ax}`] + c[`s${ax}`]) / 2;
+      const denom = st ? Math.max(SD_FLOOR, Math.sqrt((sdF ** 2 + st[`s${ax}`] ** 2) / 2)) : SD_FLOOR;
       const dist = st ? sign * (st[ax] - edge) : 0;
-      const sep = st ? dist / Math.max(SD_FLOOR, Math.sqrt((sdF ** 2 + st[`s${ax}`] ** 2) / 2)) : 0;
+      let sep = st ? dist / denom : 0;
+      if (d === 'up' && st && l.y < c.y) {
+        // 상단 웹캠에서 화면 상단(up)은 중앙(center)보다 명확히 위에 있으면 유효한 수직 분리
+        const distFromCenter = c.y - st.y;
+        const sepCenter = distFromCenter / Math.max(SD_FLOOR, Math.sqrt((c.sy ** 2 + st.sy ** 2) / 2));
+        sep = Math.max(sep, sepCenter);
+      }
       sepIris[d].push(sep);
-      bound[d] = sep >= PRECISE.minSeparation ? edge + (sign * dist) / 2 : edge + sign * GAZE.irisSpanDefault[ax];
+      bound[d] = (st && dist > 0 && sep >= PRECISE.minSeparation)
+        ? edge + (sign * dist) / 2
+        : edge + sign * GAZE.irisSpanDefault[ax];
     }
     iris[s] = { front: fr, bound };
   }
@@ -155,7 +172,8 @@ export function computeCalibration(byTarget) {
   const blendBounds = {}, blendWeak = [];
   for (const d of IRIS_DIRS) {
     if (!enough(d)) { blendWeak.push(d); continue; }
-    const vf = front.map((f) => blendRel(f, d, eyes0, eye0)), vd = byTarget[d].map((f) => blendRel(f, d, eyes0, eye0));
+    const refSamples = d === 'up' ? center : front;
+    const vf = refSamples.map((f) => blendRel(f, d, eyes0, eye0)), vd = byTarget[d].map((f) => blendRel(f, d, eyes0, eye0));
     const dist = mean(vd) - mean(vf);
     const sep = dist / Math.max(0.02, Math.sqrt((sd(vf) ** 2 + sd(vd) ** 2) / 2));
     if (sep >= PRECISE.minSeparation) blendBounds[d] = Math.max(0.05, mean(vf) + dist / 2);
@@ -167,16 +185,23 @@ export function computeCalibration(byTarget) {
     iris: Object.fromEntries(SIDES.map((s) => [s, eyeStats(samples, s)]).filter(([, v]) => v).map(([s, v]) => [s, { x: v.x, y: v.y }])) });
   const sizes = front.map((f) => f.size).filter((v) => v != null);
   const lensAt = at(lens);
+  const size0 = sizes.length ? median(sizes) : null;
+  const screenModel = fitScreenGazeModel(byTarget, {
+    iris0: lensAt.iris, yaw0: lensAt.yaw, pitch0: lensAt.pitch, eye0, eyes0, size0,
+  });
+
   return {
     kind: 'precise',
     quality: weak.length ? 'partial' : 'ok',
     weak, irisWeak, blendWeak,
     yaw0: lensAt.yaw, pitch0: lensAt.pitch, eye0, eyes0, aperture,
-    size0: sizes.length ? median(sizes) : null,
+    size0,
     lens: lensAt, center: at(center),
     iris0: lensAt.iris,
     iris: { ...iris, weak: irisWeak },
     blendBounds,
+    screenModel,
+    validation: null,
     samples: Object.fromEntries(Object.entries(byTarget).map(([k, v]) => [k, v.length])),
   };
 }
@@ -195,14 +220,22 @@ export function createDriftWatch(calib) {
 }
 
 /**
- * 전체 정밀 보정 진행. UI와 분리되어 있어 시계·센서를 바꿔 끼워 시험할 수 있습니다.
- * @param {{ targets?:object[], readFrame:(nowMs:number)=>object, nextFrame:()=>Promise<number>, onUpdate?:(u:object)=>void, signal?:AbortSignal }} o
+ * 전체 정밀 보정 + 선택적 즉시 검증(Hold-out Validation) 진행.
+ * UI와 분리되어 있어 시계·센서를 바꿔 끼워 시험할 수 있습니다.
  */
-export async function runPreciseCalibration({ targets = CALIB_TARGETS, readFrame, nextFrame, onUpdate = () => {}, signal }) {
+export async function runPreciseCalibration({
+  targets = CALIB_TARGETS,
+  validationTargets = [],
+  readFrame,
+  nextFrame,
+  onUpdate = () => {},
+  signal,
+  shouldSkipValidation = () => false,
+}) {
   const results = {};
   for (const target of targets) {
     if (signal?.aborted) return { cancelled: true, results };
-    onUpdate({ target, state: 'start', progress: 0, issue: null });
+    onUpdate({ target, phase: 'calibrate', state: 'start', progress: 0, issue: null });
     const c = createTargetCollector();
     const t0 = await nextFrame();
     let r;
@@ -210,12 +243,45 @@ export async function runPreciseCalibration({ targets = CALIB_TARGETS, readFrame
       const now = await nextFrame();
       if (signal?.aborted) return { cancelled: true, results };
       r = c.push(frameFeature(readFrame(now)), (now - t0) / 1000);
-      onUpdate({ target, ...r });
+      onUpdate({ target, phase: 'calibrate', ...r });
     } while (r.state !== 'done' && r.state !== 'failed');
     results[target.id] = { status: r.state, issue: r.issue, samples: c.samples() };
   }
   const byTarget = Object.fromEntries(Object.entries(results).map(([k, v]) => [k, v.samples]));
-  return { cancelled: false, results, calib: computeCalibration(byTarget) };
+  const calib = computeCalibration(byTarget);
+
+  // 보정이 유효한 2D 화면 모델을 만들었으면 별도 검증 지점으로 즉시 정확도 평가
+  if (validationTargets.length && calib.screenModel?.usable && !shouldSkipValidation()) {
+    const valOpts = {
+      ...PRECISE,
+      settleSec: PRECISE.valSettleSec,
+      minSamples: PRECISE.valMinSamples,
+      maxSec: PRECISE.valMaxSec,
+    };
+    const valSamples = {};
+    for (const target of validationTargets) {
+      if (signal?.aborted) return { cancelled: true, results };
+      if (shouldSkipValidation()) break;
+      onUpdate({ target, phase: 'validate', state: 'start', progress: 0, issue: null, prediction: null });
+      const c = createTargetCollector(valOpts);
+      const t0 = await nextFrame();
+      let r;
+      do {
+        const now = await nextFrame();
+        if (signal?.aborted) return { cancelled: true, results };
+        if (shouldSkipValidation()) break;
+        const rawFrame = readFrame(now);
+        const feat = frameFeature(rawFrame);
+        const prediction = !feat.issue ? predictScreenGaze(rawFrame.face, calib) : null;
+        r = c.push(feat, (now - t0) / 1000);
+        onUpdate({ target, phase: 'validate', ...r, prediction });
+      } while (r.state !== 'done' && r.state !== 'failed');
+      valSamples[target.id] = c.samples();
+    }
+    calib.validation = evaluateScreenValidation(valSamples, calib, validationTargets);
+  }
+
+  return { cancelled: false, results, calib };
 }
 
 /** 재연습 때 정밀 보정을 재사용할 수 있는지 기본 렌즈 표본으로 확인합니다. */

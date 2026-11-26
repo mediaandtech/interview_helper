@@ -1,49 +1,74 @@
-/* Interview Studio / Forest & Mint — 화면과 p5 캔버스의 공통 디자인 토큰 */
+/* Interview Studio — Dark Studio App Shell 디자인 토큰 (CSS와 p5 캔버스 공통 원본) */
 :root {
-  color-scheme: light;
-  --background: #f4f3ee;
-  --foreground: #153831;
-  --card: #ffffff;
-  --card-foreground: #153831;
-  --popover: #ffffff;
-  --popover-foreground: #153831;
-  --primary: #12715b;
+  color-scheme: dark;
+  --rail: #0c0e12;
+  --background: #11141a;
+  --foreground: #eef2f8;
+  --card: #181c24;
+  --card-foreground: #eef2f8;
+  --popover: #1e232e;
+  --popover-foreground: #eef2f8;
+  --primary: #3b82f6;
+  --primary-hover: #2563eb;
   --primary-foreground: #ffffff;
-  --secondary: #e5f0e9;
-  --secondary-foreground: #153831;
-  --muted: #edf1ec;
-  --muted-foreground: #54665f;
-  --accent: #d3f1de;
-  --accent-foreground: #0d5946;
-  --destructive: #ae3d35;
-  --border: #dce3dc;
-  --input: #bccac1;
-  --ring: #12715b;
-  --chart-1: #12715b;
-  --chart-2: #429b82;
-  --chart-3: #81bba3;
-  --chart-4: #aed5b9;
-  --chart-5: #d9e7d9;
-  --forest: #102f29;
-  --forest-muted: #a5c3b8;
-  --forest-line: #305047;
-  --mint: #c6f3c8;
-  --cream: #f8f4de;
-  --cream-ink: #756438;
-  --danger-bg: #fbeeea;
-  --success: #12715b;
-  --success-bg: #e5f0e9;
-  --video: #10241f;
-  --scrim: rgba(7,28,23,.76);
-  --range-band: color-mix(in srgb,var(--primary) 18%,transparent);
+  --secondary: #222733;
+  --secondary-foreground: #eef2f8;
+  --muted: #222733;
+  --muted-foreground: #94a0b8;
+  --accent: #1e2c45;
+  --accent-foreground: #93c5fd;
+  --destructive: #ef4444;
+  --destructive-hover: #dc2626;
+  --danger-bg: rgba(239, 68, 68, 0.14);
+  --danger-border: rgba(239, 68, 68, 0.34);
+  --ok: #34d399;
+  --ok-bg: rgba(52, 211, 153, 0.14);
+  --ok-border: rgba(52, 211, 153, 0.32);
+  --warn: #fbbf24;
+  --warn-bg: rgba(251, 191, 36, 0.14);
+  --warn-border: rgba(251, 191, 36, 0.34);
+  --border: #2c3344;
+  --input: #363f52;
+  --ring: #60a5fa;
+  --chart-1: #60a5fa;
+  --chart-2: #38bdf8;
+  --chart-3: #818cf8;
+  --chart-4: #475569;
+  --chart-5: #222733;
+  --video: #080a0e;
+  --scrim: rgba(9, 11, 16, 0.78);
+  --scrim-strong: rgba(9, 11, 16, 0.9);
+  --range-band: rgba(96, 165, 250, 0.18);
+  --shadow-lg: 0 20px 50px rgba(0, 0, 0, 0.48);
+  --shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.28);
   --font-sans: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
-  --font-mono: ui-monospace, Menlo, Consolas, monospace;
-  --fs-caption:13px; --fs-body:15px; --fs-lead:18px; --fs-title:22px;
-  --fs-metric:30px; --fs-stat:34px; --fs-clock:40px;
-  --space-1:4px; --space-2:8px; --space-3:12px; --space-4:16px;
-  --space-5:20px; --space-6:24px; --space-8:32px;
-  --radius:20px; --dur-fast:150ms; --dur-base:200ms;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --fs-caption: 12px;
+  --fs-body: 14px;
+  --fs-lead: 16px;
+  --fs-title: 18px;
+  --fs-metric: 22px;
+  --fs-stat: 26px;
+  --fs-clock: 24px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --radius: 12px;
+  --radius-sm: 8px;
+  --dur-fast: 140ms;
+  --dur-base: 200ms;
+  --rail-w: 64px;
+  --toolbar-h: 52px;
 }
-@media (prefers-reduced-motion:reduce) {
-  *,*::before,*::after { transition-duration:0ms !important; animation-duration:0ms !important; scroll-behavior:auto !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0ms !important;
+    animation-duration: 0ms !important;
+    scroll-behavior: auto !important;
+  }
 }

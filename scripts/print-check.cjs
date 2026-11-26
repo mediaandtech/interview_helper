@@ -2,11 +2,12 @@
 const {launchBrowser}=require('./browser-support.cjs');
 (async () => {
   const browser = await launchBrowser();
-  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   await page.goto((process.env.REVIEW_URL || 'http://127.0.0.1:8081') + '/?demo=1');
   await page.waitForTimeout(4500);
   await page.getByRole('button', { name: '모니터링 끝내기 (Esc)' }).click();
   await page.locator('#review-time').waitFor();
+  await page.getByRole('tab', { name: '메모' }).click();
   await page.getByRole('tab', { name: '전체 메모' }).click();
   await page.locator('#reflection').fill('인쇄될 전체 메모');
   await page.getByRole('tab', { name: '현재 위치' }).click();   // 전체 메모 패널을 다시 숨김

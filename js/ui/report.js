@@ -7,7 +7,7 @@ import { escapeHtml as esc } from '../util/html.js';
 import { createReportChart } from './report-sketch.js';
 import { badge, button, card, field, statGrid, tabs, bindTabs, dataTable, emptyState } from './components.js';
 
-let app, root, chart, current, printHandlers;
+let app, root, chart, current, printHandlers, menuCloseHandler;
 const n = (v, suffix = '', digits = 0) => v == null ? '측정 없음' : `${v.toFixed(digits)}${suffix}`;
 const $ = id => root.querySelector(`#${id}`);
 const stopPlayers = () => root?.querySelectorAll('video').forEach(v => { v.pause(); v.removeAttribute('src'); v.load(); });
@@ -35,9 +35,21 @@ function player(session, id) {
 
 function template(session) { return reportView(session); }
 
-/** 상단 바: 비교로 이동 · 같은 조건으로 다시 하기 */
-function topActions() {
-  return `${button({ label: '이전 기록과 비교', id: 'goto-compare', variant: 'outline' })}${button({ label: '같은 조건으로 다시 하기', id: 'retry' })}`;
+/** 상단 바: 다시 하기 · 더보기 메뉴 (중복된 이전 비교 버튼 제거 — 우측 비교 탭 사용) */
+function topActions(session) {
+  return `${button({ label: '같은 조건으로 다시 하기', id: 'retry', size: 'sm' })}
+    <details class="action-menu" id="report-menu">
+      <summary class="btn" data-variant="outline" data-size="sm">더보기 ▾</summary>
+      <div class="menu-popover" role="menu">
+        <button type="button" class="menu-item" id="download-media"${session.url ? '' : ' disabled'}>녹화 다운로드</button>
+        <button type="button" class="menu-item" id="delete-media"${session.url ? '' : ' disabled'}>녹화 삭제</button>
+        <button type="button" class="menu-item" id="download-notes">측정값 · 메모 JSON</button>
+        <button type="button" class="menu-item" id="print">인쇄 / PDF</button>
+        <div class="menu-sep"></div>
+        <button type="button" class="menu-item" id="setup">새 연습 설정</button>
+        <button type="button" class="menu-item" id="clear-history" data-variant="destructive">기록 · 메모 모두 삭제</button>
+      </div>
+    </details>`;
 }
 
 function download(blob, filename) {
@@ -54,12 +66,13 @@ function describe(t) {
   const observed=gaze && t>=gaze.start && t<=gaze.end;
   const dir={front:'정면',left:'왼쪽',right:'오른쪽',up:'위',down:'아래',closed:'감김',uncertain:'불확실',mixed:'고개·눈 충돌',none:'없음'};
   $('sample-description').textContent = `${!observed?'시선 표본 없음':
-    `정면 범위 ${gaze.frontal==null?'불확실':gaze.frontal?'안':'밖'} · 고개 ${dir[gaze.head?.dir]??'—'} · 눈 ${dir[gaze.eye?.dir]??'—'}${gaze.gazeReason?' · '+(GAZE_REASON_TEXT[gaze.gazeReason]??gaze.gazeReason):''} · 원시 ${dir[gaze.raw?.dir]??'—'} / 안정화 ${dir[gaze.dir]??'—'}`} · ${!match?'음성 표본 없음':`속도 추정 ${n(sample.rate,' 음절/분')} · 음량 ${n(sample.speaking?sample.deltaDb:null,' dB',1)} · 음높이 ${n(sample.hz,' Hz')}`}`;
+    `정면 범위 ${gaze.frontal==null?'불확실':gaze.frontal?'안':'밖'}${gaze.screen?` · 영역 ${gaze.screen.zoneLabel}`:''}${gaze.irisDist!=null?` · 눈 이동 ${gaze.irisDist.toFixed(2)}`:''} · 고개 ${dir[gaze.head?.dir]??'—'} · 눈 ${dir[gaze.eye?.dir]??'—'}${gaze.gazeReason?' · '+(GAZE_REASON_TEXT[gaze.gazeReason]??gaze.gazeReason):''} · 원시 ${dir[gaze.raw?.dir]??'—'} / 안정화 ${dir[gaze.dir]??'—'}`} · ${!match?'음성 표본 없음':`속도 추정 ${n(sample.rate,' 음절/분')} · 음량 ${n(sample.speaking?sample.deltaDb:null,' dB',1)} · 음높이 ${n(sample.hz,' Hz')}`}`;
 
 }
 function seek(t) {
   const position = Math.max(0, Math.min(current.review.durationSec, t));
   $('review-time').value = position; describe(position);
+  chart?.setPlayhead?.(position);
   const video = $('answer-player');
   if (video) {
     if (video.readyState) { try { video.currentTime = position; } catch { /* metadata not seekable */ } }
@@ -98,32 +111,39 @@ export function enter(appRef, payload = {}) {
   root.innerHTML = template(current);
   bindTabs(root);
   const top = document.getElementById('topbar-right');
-  top.innerHTML = topActions();
-  top.querySelector('#goto-compare').onclick = () => { const details=root.querySelector('.report-details'); if(details) details.open=true; $('comparison').scrollIntoView({ behavior: 'smooth', block: 'start' }); $('previous-answer').focus({ preventScroll: true }); };
+  top.innerHTML = topActions(current);
+  const menu = top.querySelector('#report-menu');
+  menuCloseHandler = (e) => { if (menu?.open && !menu.contains(e.target)) menu.open = false; };
+  document.addEventListener('click', menuCloseHandler);
   $('reflection').addEventListener('input', e => { current.reflection = e.target.value; $('note-state').textContent = '현재 탭에 메모를 반영했습니다.'; });
-  $('add-marker').onclick = () => {
+  const addMarker = () => {
     const input = $('marker-note');
     if (!input.value.trim()) { input.focus(); return; }
     current.markers.push({ t: Number($('review-time').value), text: input.value.trim() });
     current.markers.sort((a,b)=>a.t-b.t); input.value=''; markers();
   };
+  $('add-marker').onclick = addMarker;
+  $('marker-note').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addMarker(); } });
   $('review-time').addEventListener('input', e => seek(Number(e.target.value)));
-  $('answer-player')?.addEventListener('timeupdate', e => { if (!root?.contains(e.target)) return; const t = e.target.currentTime; $('review-time').value=t; describe(t); });
+  $('answer-player')?.addEventListener('timeupdate', e => { if (!root?.contains(e.target)) return; const t = e.target.currentTime; $('review-time').value=t; describe(t); chart?.setPlayhead?.(t); });
   root.querySelectorAll('[data-seek]').forEach(b => b.onclick = () => seek(Number(b.dataset.seek)));
-  $('download-media').onclick = () => download(current.media.blob, `answer-${current.id}.${current.media.blob.type.includes('mp4') ? 'mp4' : 'webm'}`);
-  $('delete-media').onclick = () => {
+  top.querySelector('#download-media').onclick = () => { menu.open = false; download(current.media.blob, `answer-${current.id}.${current.media.blob.type.includes('mp4') ? 'mp4' : 'webm'}`); };
+  top.querySelector('#delete-media').onclick = () => {
+    menu.open = false;
     const session = current;
     stopPlayers(); release(session); session.media.message = '사용자가 녹화 파일을 삭제했습니다.';
     app.go('report');
   };
-  $('download-notes').onclick = () => {
+  top.querySelector('#download-notes').onclick = () => {
+    menu.open = false;
     const { id,date,settings,samples,review,reflection,markers,demo } = current;
     download(new Blob([JSON.stringify({id,date,settings,samples,review,reflection,markers,demo},null,2)], {type:'application/json'}), `review-${id}.json`);
   };
-  top.querySelector('#retry').onclick = () => { app.settings = structuredClone(current.settings); app.go('setup'); };
-  $('setup').onclick = () => app.go('setup');
-  $('print').onclick = () => window.print();
-  $('clear-history').onclick = () => {
+  top.querySelector('#retry').onclick = () => { app.settings = structuredClone(current.settings); app.go('setup', { step: 2 }); };
+  top.querySelector('#setup').onclick = () => { menu.open = false; app.go('setup'); };
+  top.querySelector('#print').onclick = () => { menu.open = false; window.print(); };
+  top.querySelector('#clear-history').onclick = () => {
+    menu.open = false;
     stopPlayers();
     for (const session of new Set([...app.reviewSessions,current])) release(session);
     app.reviewSessions=[]; app.lastReview=null;
@@ -164,6 +184,7 @@ export function enter(appRef, payload = {}) {
 
 export function leave() {
   stopPlayers(); chart?.remove(); chart=null;
+  if (menuCloseHandler) { document.removeEventListener('click', menuCloseHandler); menuCloseHandler = null; }
   if (printHandlers) { window.removeEventListener('beforeprint',printHandlers.before); window.removeEventListener('afterprint',printHandlers.after); printHandlers=null; }
   if (root) root.innerHTML=''; root=null;
 }

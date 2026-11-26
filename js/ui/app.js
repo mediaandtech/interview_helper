@@ -19,6 +19,7 @@ export const app = {
   go(name, payload) {
     if (this.current) screens[this.current].leave?.(name);
     document.querySelectorAll('.screen').forEach((el) => el.classList.toggle('active', el.id === `screen-${name}`));
+    document.body.dataset.screen = name;
     document.getElementById('app-top').innerHTML = topBar({ step: ORDER.includes(name) ? name : null, pageName:name, hasReview:!!this.lastReview });
     this.current = name;
     screens[name].enter(this, payload);

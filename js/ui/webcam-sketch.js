@@ -15,16 +15,25 @@ const VIRTUAL = { w: 640, h: 480 }; // 영상이 없을 때(데모) 기준 크�
  *   grid?: {col:number,row:number}|null, demo?: boolean }} getState
  */
 export function createWebcamSketch(parentEl, getState) {
-  return new p5((p) => {
+  let resizeObserver = null;
+  const instance = new p5((p) => {
     const size = () => [Math.max(10, parentEl.clientWidth), Math.max(10, parentEl.clientHeight)];
+    const syncSize = () => {
+      const [w, h] = size();
+      if (w !== p.width || h !== p.height) p.resizeCanvas(w, h);
+    };
 
     p.setup = () => {
       const [w, h] = size();
       p.createCanvas(w, h).parent(parentEl);
       p.pixelDensity(Math.min(2, window.devicePixelRatio || 1));
       p.frameRate(30);
+      if (typeof ResizeObserver !== 'undefined') {
+        resizeObserver = new ResizeObserver(syncSize);
+        resizeObserver.observe(parentEl);
+      }
     };
-    p.windowResized = () => { const [w, h] = size(); p.resizeCanvas(w, h); };
+    p.windowResized = syncSize;
 
     function arrow(x, y, dir, len, weight, col) {
       const v = VEC[dir];
@@ -62,8 +71,8 @@ export function createWebcamSketch(parentEl, getState) {
         ctx.drawImage(v, fit.x, fit.y, fit.w, fit.h);
         ctx.restore();
       } else if (!st.demo) {
-        p.noStroke(); p.fill(THEME.mutedText); p.textAlign(p.CENTER, p.CENTER); p.textSize(14);
-        p.text('카메라를 사용할 수 없어요 · 시선 측정 대기', p.width / 2, p.height / 2);
+        p.noStroke(); p.fill(THEME.mutedText); p.textAlign(p.CENTER, p.CENTER); p.textSize(13);
+        p.text('카메라를 켜면 여기에 내 모습이 표시됩니다', p.width / 2, p.height / 2);
       }
 
       const col = STATUS_COLORS[st.status] ?? STATUS_COLORS.idle;
@@ -89,9 +98,12 @@ export function createWebcamSketch(parentEl, getState) {
         p.noStroke(); p.fill(THEME.accent); p.textAlign(p.CENTER, p.BOTTOM); p.textSize(16); p.textStyle(p.BOLD);
         p.text('데모 모드 · 가상 얼굴입니다', p.width / 2, p.height - 34);
         p.fill(THEME.mutedText); p.textSize(12); p.textStyle(p.NORMAL);
-        p.text(st.demoHint ?? '내 얼굴로 연습하려면 위쪽 [실제 카메라로 전환]을 누르세요', p.width / 2, p.height - 14);
+        p.text(st.demoHint ?? '내 얼굴로 연습하려면 아래쪽 [실제 카메라로 전환]을 누르세요', p.width / 2, p.height - 14);
       }
       if (st.grid !== undefined) drawGrid(st.grid);
     };
   });
+  const origRemove = instance.remove.bind(instance);
+  instance.remove = () => { resizeObserver?.disconnect(); resizeObserver = null; origRemove(); };
+  return instance;
 }

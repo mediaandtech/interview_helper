@@ -59,6 +59,10 @@ export function createRequestHandler(root) {
   };
 }
 
+export function createDevServer(root = fileURLToPath(new URL('../', import.meta.url))) {
+  return http.createServer(createRequestHandler(root));
+}
+
 const executedPath=process.argv[1] && path.resolve(process.argv[1]);
 if(executedPath===fileURLToPath(import.meta.url)) {
   const root=fileURLToPath(new URL('../',import.meta.url));
