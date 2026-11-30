@@ -1,0 +1,282 @@
+// ① 연습 준비 화면(Preact). 상태·장치는 js/ui/setup.js 컨트롤러가 소유하고, 이 파일은 표시와 입력만 담당합니다.
+// 텍스트 입력은 비제어(defaultValue)로 두어 한글 IME 조합·커서 위치가 재렌더링에 흔들리지 않게 합니다.
+import { useLayoutEffect, useRef } from 'preact/hooks';
+import { useStore } from '../store.js';
+import { enterRise } from '../motion.js';
+import { Button, IconButton, Icon, Field, Switch, Segmented, DeviceChip } from '../components/primitives.jsx';
+import { MiniGazeMap, Checklist } from '../components/meters.jsx';
+import { Dialog } from '../components/Dialog.jsx';
+
+const DURATIONS = ['1', '2', '3', '5'].map((v) => ({ value: v, label: `${v}분` }));
+
+export function SetupActions({ store, actions }) {
+  const st = useStore(store);
+  return (
+    <>
+      <Button id="open-settings" data-open-settings variant="ghost" size="sm" icon="settings" onClick={actions.openSettings}>세부 기준</Button>
+      <Button id="test-mode-toggle" variant="outline" size="sm" aria-pressed={String(st.testMode)} data-active={String(st.testMode)}
+        title="카메라·마이크 없이 준비→개인화→모니터링→리포트 전체 흐름을 테스트합니다" onClick={actions.toggleTestMode}>
+        {st.testMode ? '테스트 모드 ON' : '테스트 모드'}
+      </Button>
+      <IconButton id="open-privacy" icon="info" label="로컬 처리 및 보관 안내" onClick={actions.openPrivacy} />
+    </>
+  );
+}
+
+function CalibProgress({ live }) {
+  const { progress } = useStore(live);
+  const pct = Math.round(progress * 100);
+  return (
+    <div class="progress" role="progressbar" aria-label="준비 확인 진행" aria-valuemin="0" aria-valuemax="100" aria-valuenow={pct}>
+      <span style={{ width: `${pct}%` }} />
+    </div>
+  );
+}
+
+function MicMeter({ live, active }) {
+  const { micDb } = useStore(live);
+  const on = active && micDb != null && Number.isFinite(micDb);
+  // -60 dBFS ~ -12 dBFS 범위를 4% ~ 100%로 정규화
+  const pct = on ? Math.max(4, Math.min(100, Math.round(((micDb + 60) / 48) * 100))) : 0;
+  return (
+    <div class="mic-meter" id="mic-meter" aria-label="마이크 입력 크기" hidden={!on}>
+      <span class="mic-meter-fill" id="mic-meter-fill" style={{ width: `${pct}%` }} />
+    </div>
+  );
+}
+
+function VerifyMap({ live, hidden }) {
+  const { verify } = useStore(live);
+  const screen = verify?.screen ?? null;
+  return (
+    <MiniGazeMap id="setup-gaze-verify" className="verify-map" hidden={hidden} metaLabel="실시간 시선 확인"
+      ids={{ lens: 'setup-mini-lens', grid: 'setup-mini-grid', dot: 'setup-gaze-dot', zone: 'setup-gaze-zone' }}
+      screen={screen}
+      zoneText={!verify ? '화면을 둘러보며 확인하세요' : screen ? `${screen.zoneLabel} · 눈 이동 ${screen.irisDist.toFixed(2)}` : '시선 표본 대기 중'} />
+  );
+}
+
+function Stepper({ step, vm, goStep }) {
+  const item = (num, label) => (
+    <button type="button" class="stepper-item" data-step-jump={num} aria-current={num === step ? 'step' : 'false'}
+      data-done={String(num < step || (num === 2 && vm.ready))} disabled={(num === 3 && !vm.ready) || vm.running}
+      onClick={() => goStep(num)}>
+      <span class="stepper-num">{num < step || (num === 2 && vm.ready) ? <Icon name="check" size="sm" /> : num}</span>
+      <span>{label}</span>
+    </button>
+  );
+  return (
+    <nav class="wizard-stepper" aria-label="준비 단계">
+      {item(1, '연습 설정')}
+      <span class="stepper-line" aria-hidden="true" />
+      {item(2, '장치 확인')}
+      <span class="stepper-line" aria-hidden="true" />
+      {item(3, '시선 개인화 · 시작')}
+    </nav>
+  );
+}
+
+export function SetupScreen({ store, live, actions, vm: getVm }) {
+  const st = useStore(store);
+  const vm = getVm();
+  const f = st.form;
+  const step = st.wizardStep;
+  const panels = useRef({});
+  const lastStep = useRef(step);
+  const fileRef = useRef(null);
+  useLayoutEffect(() => {
+    if (lastStep.current === step) return;
+    lastStep.current = step;
+    enterRise(panels.current[step]);
+  }, [step]);
+  const { cams, mics } = st.devices;
+  const showCam = cams.length >= 2, showMic = mics.length >= 2;
+  const ambient = step === 1 && !vm.running;
+
+  return (
+    <div class="setup studio-screen" data-wizard-step={String(step)} data-ambient={ambient ? 'on' : 'off'}>
+      <div class="setup-ambient" aria-hidden="true" />
+      <Stepper step={step} vm={vm} goStep={actions.goStep} />
+
+      <div class="wizard-viewport">
+        {/* 1단계: 연습 설정 */}
+        <section class="wizard-card wizard-step-1" data-panel="1" aria-label="1단계: 연습 설정" hidden={step !== 1} ref={(el) => { panels.current[1] = el; }}>
+          <div class="wizard-head">
+            <div class="wizard-head-row">
+              <div>
+                <h1 class="text-balance setup-title">면접 연습 준비</h1>
+                <p class="hint">질문과 목표 시간만 정하고 바로 카메라·마이크를 확인합니다.</p>
+              </div>
+              <Button id="import-json-setup" variant="ghost" size="sm" icon="upload" title="내려받은 리포트 JSON 파일을 다시 열어 봅니다" onClick={() => fileRef.current?.click()}>JSON 열기</Button>
+              <input type="file" id="setup-import-file" accept="application/json,.json" hidden ref={fileRef}
+                onChange={(e) => { const file = e.currentTarget.files?.[0]; e.currentTarget.value = ''; actions.importJson(file); }} />
+            </div>
+          </div>
+          <div class="flex flex-col gap-3">
+            <Field label="면접 질문 (선택)" htmlFor="question" hint="같은 질문으로 다시 연습하면 리포트에서 이전 답변과 나란히 비교할 수 있어요.">
+              <input class="input" id="question" type="text" maxLength={1000} list="recent-questions" placeholder="예: 지원 동기를 말씀해 주세요"
+                defaultValue={f.question} onInput={(e) => actions.setForm({ question: e.currentTarget.value })} />
+              <datalist id="recent-questions">{st.recentQuestions.map((q) => <option key={q} value={q} />)}</datalist>
+            </Field>
+            <details class="prompt-details" id="prompt-details" open={!!f.promptNotes || undefined}>
+              <summary>렌즈 아래 키워드 메모 (선택)</summary>
+              <textarea class="textarea prompt-textarea" id="prompt-notes" rows={2} maxLength={500} aria-label="렌즈 아래 키워드 메모"
+                placeholder="답변 중 카메라 렌즈 아래 작게 띄울 핵심 키워드 (예: 결론 → 경험 → 수치)"
+                defaultValue={f.promptNotes} onInput={(e) => actions.setForm({ promptNotes: e.currentTarget.value })} />
+            </details>
+            <Field label="목표 답변 시간">
+              <div class="flex flex-wrap items-center gap-2.5">
+                <div class="flex-1 min-w-[200px]">
+                  <Segmented name="duration-preset" label="목표 답변 시간 빠른 선택" options={DURATIONS} value={String(f.durMin)}
+                    onChange={(v) => actions.setForm({ durMin: v })} />
+                </div>
+                <label class="number-pair shrink-0">
+                  <input class="input num" id="dur-m" type="number" min="1" max="30" aria-label="목표 시간 분" value={f.durMin}
+                    onInput={(e) => actions.setForm({ durMin: e.currentTarget.value })} />
+                  <span>분</span>
+                </label>
+              </div>
+            </Field>
+            <div class="h-px bg-border" />
+            <div class="setup-switches">
+              <Switch id="record-answer" label="영상 · 음성 녹화" hint="종료 후 녹화를 보며 복기합니다" checked={!!f.recordAnswer}
+                onChange={(v) => actions.setForm({ recordAnswer: v })} />
+              <Switch id="focus-mode" label="답변에만 집중" hint="말하는 동안 측정값을 숨깁니다" checked={!!f.focusMode}
+                onChange={(v) => actions.setForm({ focusMode: v })} />
+            </div>
+          </div>
+          <footer class={`wizard-foot${vm.testMode ? '' : ' wizard-foot-end'}`} id="step-1-foot">
+            <Button id="test-quick-start" variant="ghost" size="sm" hidden={!vm.testMode} onClick={actions.startQuickTest}>바로 모니터링 체험</Button>
+            <Button id="step-next-1" size="lg" onClick={() => actions.goStep(2)}>다음: 장치 확인<Icon name="arrowRight" size="md" /></Button>
+          </footer>
+        </section>
+
+        {/* 2단계: 카메라 · 마이크 확인 */}
+        <section class="wizard-stage wizard-step-2" data-panel="2" aria-label="2단계: 카메라 및 마이크 확인" hidden={step !== 2} ref={(el) => { panels.current[2] = el; }}>
+          <div class="preview-stage">
+            <div class="preview" id="setup-preview" data-ready={String(vm.hasGaze)} />
+            <div class="preview-guide" aria-hidden="true">
+              <span class="preview-guide-icon"><Icon name="camera" size="lg" /></span>
+              <b>카메라 · 마이크 준비 확인</b>
+              <p>브라우저 안에서만 측정하며 영상·음성은 외부로 전송되지 않습니다.</p>
+              <div class="preview-guide-steps">
+                <span>1. 정면 렌즈 응시 (2초)</span>
+                <span>2. 평소 목소리 읽기 (4초)</span>
+              </div>
+            </div>
+            <div class="calib-overlay" id="calib-overlay" data-phase={vm.overlayPhase}>
+              <div class="calib-steps">
+                <Checklist items={[
+                  { key: 'face', title: '카메라 렌즈를 정면으로 바라보세요 (2초)', ...st.steps.face },
+                  { key: 'voice', title: '평소 목소리로 문장을 읽어 주세요 (4초)', extra: <p class="quote">“안녕하세요, 지금부터 발표를 시작하겠습니다.”</p>, ...st.steps.voice },
+                ]} />
+                <CalibProgress live={live} />
+              </div>
+            </div>
+          </div>
+          <div class="device-bar">
+            <div class="device-chips">
+              <DeviceChip id="chip-cam" icon="camera" label={vm.cam.label} state={vm.cam.state} />
+              <DeviceChip id="chip-mic" icon="mic" label={vm.mic.label} state={vm.mic.state} />
+              <MicMeter live={live} active={vm.hasAudio} />
+            </div>
+            <div class="device-bar-actions">
+              <Button id="step-back-2" variant="ghost" size="sm" onClick={() => actions.goStep(1)}><Icon name="arrowLeft" size="sm" />설정</Button>
+              <Button id="test-quick-start-2" variant="ghost" size="sm" hidden={vm.quickStart2Hidden} onClick={actions.startQuickTest}>바로 모니터링 체험</Button>
+              <Button id="calib-run" variant={vm.ready ? 'outline' : undefined} disabled={vm.running} aria-busy={st.calibBusy ? 'true' : undefined}
+                onClick={actions.runCalibration}>{vm.calibLabel}</Button>
+              <Button id="step-next-2" variant="outline" size="sm" hidden={!vm.ready} onClick={() => actions.goStep(3)}>시선 개인화 (선택)</Button>
+              <Button id="start-from-step2" hidden={!vm.ready} onClick={actions.startMonitoring}>{vm.startLabel}</Button>
+            </div>
+          </div>
+          <div class="device-selects" id="device-selects" hidden={!(showCam || showMic)}>
+            <label class="device-select-item" id="wrap-select-cam" hidden={!showCam}>
+              <span>카메라</span>
+              <select class="select device-select" id="select-cam" aria-label="카메라 장치 선택" value={st.camDeviceId}
+                onChange={(e) => actions.changeDevice('cam', e.currentTarget.value)}>
+                {cams.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}
+              </select>
+            </label>
+            <label class="device-select-item" id="wrap-select-mic" hidden={!showMic}>
+              <span>마이크</span>
+              <select class="select device-select" id="select-mic" aria-label="마이크 장치 선택" value={st.micDeviceId}
+                onChange={(e) => actions.changeDevice('mic', e.currentTarget.value)}>
+                {mics.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}
+              </select>
+            </label>
+          </div>
+        </section>
+
+        {/* 3단계: 시선 개인화 & 시작 */}
+        <section class="wizard-card wizard-step-3" data-panel="3" aria-label="3단계: 시선 개인화 및 시작" hidden={step !== 3} ref={(el) => { panels.current[3] = el; }}>
+          <div class="wizard-head">
+            <h1 class="setup-title">시선 개인화 및 시작</h1>
+            <p class="hint" id="precise-status" role="status">{st.preciseStatus}</p>
+          </div>
+          <div class="personalize-box">
+            <div class="flex flex-wrap items-center gap-2">
+              <Button id="precise-run" variant="outline" disabled={vm.preciseDisabled} onClick={actions.runPrecise}>10지점 시선 개인화 보정</Button>
+              <Button id="precise-clear" variant="ghost" size="sm" disabled={vm.preciseClearDisabled} hidden={vm.preciseClearHidden} onClick={actions.clearPrecise}>기본 보정으로</Button>
+            </div>
+            <VerifyMap live={live} hidden={!vm.verifyVisible} />
+            <div class="profile-row">
+              <label class="profile-check">
+                <input type="checkbox" id="save-profile" checked={st.saveProfile} onChange={(e) => actions.setSaveProfile(e.currentTarget.checked)} />
+                <span>이 브라우저에 개인화 프로필 저장 (선택)</span>
+              </label>
+              <Button id="clear-profile" variant="ghost" size="sm" hidden={!st.hasStoredProfile} onClick={actions.deleteProfile}>저장 삭제</Button>
+            </div>
+          </div>
+          <p id="start-hint" class="hint" role="status">{vm.startHint}</p>
+          <footer class="wizard-foot">
+            <Button id="step-back-3" variant="ghost" onClick={() => actions.goStep(2)}><Icon name="arrowLeft" size="sm" />장치 확인</Button>
+            <Button id="start" size="lg" aria-describedby="start-hint" disabled={!vm.ready} onClick={actions.startMonitoring}>{vm.startLabel}</Button>
+          </footer>
+        </section>
+      </div>
+
+      <Dialog id="setup-settings-modal" open={st.settingsOpen} onClose={actions.closeSettings} title="측정 기준 세부 설정"
+        footer={<Button variant="outline" size="sm" data-close-dialog onClick={actions.closeSettings}>완료</Button>}>
+        <div class="flex flex-col gap-3.5">
+          <Field label="말하기 속도 참고 범위 (음절/분)" hint="화상 면접 기본값은 260–320 음절/분이며 평가 기준이 아닙니다.">
+            <div class="number-pair">
+              <input class="input num" id="rate-min" type="number" step="10" aria-label="속도 최소" value={f.rateMin} onInput={(e) => actions.setForm({ rateMin: e.currentTarget.value })} />
+              <span>–</span>
+              <input class="input num" id="rate-max" type="number" step="10" aria-label="속도 최대" value={f.rateMax} onInput={(e) => actions.setForm({ rateMax: e.currentTarget.value })} />
+            </div>
+          </Field>
+          <div class="h-px bg-border" />
+          <div class="flex flex-col gap-3">
+            <div>
+              <span class="label">고급 · 실험 측정 기준</span>
+              <p class="hint">일반 면접 연습에서는 기본값 그대로 사용하셔도 됩니다.</p>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <Field label="고개 좌우 허용 (±도)" htmlFor="gaze-yaw">
+                <input class="input num" id="gaze-yaw" type="number" min="1" max="90" value={f.gazeYaw} onInput={(e) => actions.setForm({ gazeYaw: e.currentTarget.value })} />
+              </Field>
+              <Field label="고개 위아래 허용 (±도)" htmlFor="gaze-pitch">
+                <input class="input num" id="gaze-pitch" type="number" min="1" max="90" value={f.gazePitch} onInput={(e) => actions.setForm({ gazePitch: e.currentTarget.value })} />
+              </Field>
+            </div>
+            <Field label="눈 방향 계산 방식 (실험)" htmlFor="eye-method" hint="10지점 시선 개인화 보정 시에는 방식과 무관하게 화면 영역 매핑이 동작합니다.">
+              <select class="select" id="eye-method" value={f.eyeMethod} onChange={(e) => actions.setForm({ eyeMethod: e.currentTarget.value })}>
+                <option value="blendshape">기본 눈 방향 신호</option>
+                <option value="iris">홍채 방식 · 실험</option>
+              </select>
+            </Field>
+          </div>
+        </div>
+      </Dialog>
+
+      <Dialog id="privacy-modal" open={st.privacyOpen} onClose={actions.closePrivacy} title="로컬 처리 및 보관 안내"
+        footer={<Button variant="outline" size="sm" data-close-dialog onClick={actions.closePrivacy}>확인</Button>}>
+        <ul class="info-list">
+          <li><b>100% 브라우저 로컬 처리:</b> 영상·음성·메모는 외부 서버로 전송되지 않으며 외부 음성 인식도 사용하지 않습니다.</li>
+          <li><b>임시 메모리 보관:</b> 실제 기록은 현재 탭 메모리에 최근 5개까지 유지되며, 새로고침하거나 탭을 닫으면 사라집니다.</li>
+          <li><b>비평가 셀프 모니터:</b> 속도·음량·시선은 스스로 돌아보기 위한 참고 수치이며 점수나 합격을 평가하지 않습니다.</li>
+        </ul>
+      </Dialog>
+    </div>
+  );
+}

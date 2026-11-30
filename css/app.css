@@ -497,15 +497,43 @@ dialog.studio-dialog::backdrop { background: var(--scrim); backdrop-filter: blur
   display: flex;
   flex-direction: column;
   gap: 18px;
-  padding: 26px 28px;
-  border-radius: var(--radius-xl);
-  border: 1px solid var(--border);
+  padding: 30px 32px 26px;
+  border-radius: var(--radius-panel);
+  border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
   background: var(--card);
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--shadow-lg);
 }
 .wizard-step-3 { width: min(640px, 100%); }
 .wizard-head { display: flex; flex-direction: column; gap: 5px; }
 .wizard-head h1 { font-size: 22px; font-weight: 800; }
+.wizard-step-1 .setup-title { font-size: var(--fs-display); line-height: 1.12; letter-spacing: -0.045em; }
+.wizard-step-1 .wizard-head .hint { margin-top: 8px; font-size: 13px; }
+
+/* 준비 화면 재질: 펄 면 위 민트·시안·라일락 옅은 그라데이션. 측정·보정 단계에서는 정지, 포인터 입력 비가로채기 */
+.setup { position: relative; isolation: isolate; }
+.setup.studio-screen { overflow: clip; }
+.setup > :not(.setup-ambient) { position: relative; z-index: 1; }
+.setup-ambient {
+  position: absolute;
+  inset: -12% -8%;
+  z-index: 0;
+  pointer-events: none;
+  background: var(--wash-field);
+  opacity: 0.9;
+  transition: opacity var(--dur-slow) var(--ease-standard);
+  animation: setup-drift 36s var(--ease-standard) infinite alternate;
+  animation-play-state: paused;
+  will-change: transform;
+}
+.setup[data-ambient='on'] .setup-ambient { animation-play-state: running; }
+.setup[data-ambient='off'] .setup-ambient { opacity: 0.45; }
+.setup[data-wizard-step='2'] .setup-ambient { opacity: 0; }
+@keyframes setup-drift {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(3%, -2%, 0) scale(1.05); }
+  100% { transform: translate3d(-3%, 2%, 0) scale(1.02); }
+}
+@media (prefers-reduced-motion: reduce) { .setup-ambient { animation: none; } }
 .wizard-head-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .wizard-foot {
   display: flex;
@@ -654,12 +682,15 @@ dialog.studio-dialog::backdrop { background: var(--scrim); backdrop-filter: blur
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 10px 14px;
-  border-radius: var(--radius-pill);
+  padding: 10px 12px;
+  border-radius: var(--radius-panel);
   border: 1px solid var(--border);
-  background: var(--card);
+  background: var(--glass-solid);
   box-shadow: var(--shadow-sm);
   flex-wrap: wrap;
+}
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .device-bar { background: var(--glass); -webkit-backdrop-filter: saturate(1.4) blur(var(--glass-blur)); backdrop-filter: saturate(1.4) blur(var(--glass-blur)); }
 }
 .device-chips, .device-bar-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .device-chip {
@@ -1391,6 +1422,7 @@ dialog.studio-dialog::backdrop { background: var(--scrim); backdrop-filter: blur
 }
 
 @media (max-width: 640px) {
+  .wizard-step-1 .setup-title { font-size: 28px; }
   .studio-rail {
     position: sticky;
     top: 0;
