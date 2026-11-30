@@ -99,7 +99,7 @@ async function begin() {
   st.results = []; st.recorded = []; st.calibFrames = []; st.existingCalib = app.settings?.calib?.yaw0 != null ? structuredClone(app.settings.calib) : null;
   try {
     if (!st.gaze) {
-      const gaze = app.testMode ? createTestGaze() : app.demo ? createDemoGaze() : await app.services.initGaze();
+      const gaze = app.testMode ? createTestGaze() : app.demo ? createDemoGaze() : await app.services.initGaze({ deviceId: app.settings?.camDeviceId || undefined }); // 준비에서 고른 카메라와 같은 장치로 점검
       if (token !== generation) { gaze.stop(); return; }
       st.gaze = gaze;
     }

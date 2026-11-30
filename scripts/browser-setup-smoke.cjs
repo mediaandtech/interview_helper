@@ -82,7 +82,13 @@ const {launchBrowser,artifactPath}=require('./browser-support.cjs');
   await page.waitForTimeout(100);
   const tracks=await page.evaluate(()=>window.synthAudio?.stream.getTracks().map(t=>t.readyState));
   if(tracks && tracks.some(s=>s!=='ended')) throw Error('mic track leaked after leaving setup: '+tracks);
-  console.log(JSON.stringify({errors,completed:'IME composition, caret, rapid step switching, reduced motion, permission denied, mic-only, input retention, dialog focus restore, track cleanup'}));
+  // 7) 시선 점검은 준비에서 고른 카메라로 측정
+  await page.evaluate(()=>{window.gazeCalls=[];app.services.initGaze=async(o)=>{window.gazeCalls.push(o??null);throw 'nodevice';};app.settings={...(app.settings||{}),camDeviceId:'cam-2'};});
+  await page.locator('#gt-start').click();
+  await page.waitForFunction(()=>window.gazeCalls.length===1);
+  const gazeDevice=await page.evaluate(()=>window.gazeCalls[0]?.deviceId);
+  if(gazeDevice!=='cam-2') throw Error('gaze check ignored the selected camera: '+gazeDevice);
+  console.log(JSON.stringify({errors,completed:'IME composition, caret, rapid step switching, reduced motion, permission denied, mic-only, input retention, dialog focus restore, track cleanup, gaze check camera'}));
  } finally {await browser.close();}
  if(errors.length)process.exitCode=1;
 })().catch(e=>{console.error(e);process.exit(1);});
