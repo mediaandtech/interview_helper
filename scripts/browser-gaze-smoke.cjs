@@ -14,7 +14,7 @@ const {launchBrowser,artifactPath}=require('./browser-support.cjs');
     const dlg = page.locator('#setup-settings-modal');
     if (await dlg.evaluate(el => el.open)) await dlg.locator('[data-close-dialog]').first().click();
   };
-  await page.route('**/js/sensors/gaze.js',route=>route.fulfill({contentType:'text/javascript',body:'export async function initGaze(){return window.makeTestGaze();}'}));
+  // 앱의 센서 서비스 계약(app.services.initGaze)을 합성 시선 센서로 교체합니다.
   await page.addInitScript(()=>{
    navigator.mediaDevices.getUserMedia=()=>Promise.reject(new DOMException('Synthetic test: devices disabled','NotAllowedError'));
    window.gazeTest={closed:false,frozen:false,bad:false,stops:0,liveTarget:'lens'};
@@ -48,6 +48,8 @@ const {launchBrowser,artifactPath}=require('./browser-support.cjs');
    };
   });
   await page.goto(process.env.REVIEW_URL||'http://127.0.0.1:8081');
+  await page.waitForFunction(()=>!!window.app?.services);
+  await page.evaluate(()=>{window.app.services.initGaze=async()=>window.makeTestGaze();});
   // 1단계: 연습 설정
   await page.locator('#question').fill('시선 인식 복기');
   await page.locator('#focus-mode').uncheck();

@@ -1,15 +1,19 @@
 {
   "name": "interview-studio-js",
-  "version": "5.0.0",
+  "version": "6.0.0",
   "private": true,
   "type": "module",
-  "description": "순수 JavaScript 기반 면접 연습 셀프 모니터링 프로그램",
+  "description": "Preact · Vite 기반 면접 연습 셀프 모니터링 프로그램 (브라우저 로컬 처리)",
   "scripts": {
     "build:css": "tailwindcss -i css/tailwind.css -o css/tailwind.out.css --minify",
     "watch:css": "tailwindcss -i css/tailwind.css -o css/tailwind.out.css --watch",
-    "start": "node scripts/serve.mjs",
-    "dev": "node scripts/serve.mjs",
-    "test": "node scripts/run-unit.mjs",
+    "build": "npm run build:css && vite build",
+    "preview": "vite preview",
+    "start": "npm run build && vite preview",
+    "dev": "node scripts/dev.mjs",
+    "test": "node scripts/run-unit.mjs && vitest run",
+    "test:unit": "node scripts/run-unit.mjs",
+    "test:ui": "vitest run",
     "test:browser": "node scripts/test-browser.mjs",
     "test:browser:review": "node scripts/test-browser.mjs review",
     "test:browser:gaze": "node scripts/test-browser.mjs gaze",
@@ -20,11 +24,21 @@
     "predev": "node scripts/check-env.mjs"
   },
   "engines": {
-    "node": ">=22"
+    "node": ">=22.12"
   },
   "devDependencies": {
+    "@babel/core": "7.29.16",
+    "@preact/preset-vite": "2.10.6",
     "@tailwindcss/cli": "^4.3.5",
+    "@testing-library/preact": "3.2.6",
+    "happy-dom": "21.0.4",
     "playwright": "1.65.0",
-    "tailwindcss": "^4.3.5"
+    "tailwindcss": "^4.3.5",
+    "vite": "8.4.0",
+    "vitest": "5.1.2"
+  },
+  "dependencies": {
+    "motion": "14.14.0",
+    "preact": "11.2.0"
   }
 }

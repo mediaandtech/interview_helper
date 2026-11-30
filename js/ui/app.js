@@ -3,6 +3,8 @@ import * as practice from './practice.js';
 import * as report from './report.js';
 import * as gazetest from './gazetest.js';
 import { topBar, relocateActions, bindStudioNavigation } from './components.js';
+import { startAudio } from '../sensors/audio.js';
+import { initGaze } from '../sensors/gaze.js';
 // 색·간격 등 디자인 토큰은 css/tokens.css 가 원본입니다(p5 그림용 값은 js/config.js, 테스트로 일치 확인).
 
 const screens = { setup, practice, report, gazetest };
@@ -12,6 +14,8 @@ const ORDER = ['setup', 'practice', 'report'];
 export const app = {
   settings: null,      // Settings (setup이 채움)
   sensors: { audio: null, gaze: null },
+  /** 실제 장치를 여는 서비스. 브라우저 검증에서는 합성 센서로 교체합니다(window.app.services). */
+  services: { startAudio, initGaze },
   demo: new URLSearchParams(location.search).has('demo'),
   testMode: new URLSearchParams(location.search).has('test'),
   current: null,

@@ -2,8 +2,6 @@ import { setupView } from './views.js';
 // ① 3단계 스텝별 연습 준비: 1. 연습 설정 → 2. 장치 확인 → 3. 시선 개인화 & 시작
 import { PRESETS, CALIB, GAZE } from '../config.js';
 import { calibrateVoice } from '../analysis/audio-math.js';
-import { startAudio } from '../sensors/audio.js';
-import { initGaze } from '../sensors/gaze.js';
 import { createWebcamSketch } from './webcam-sketch.js';
 import { createDemoAudio, createDemoGaze, createTestAudio, createTestGaze, DEMO_CALIB } from '../sensors/demo.js';
 import { frameFeature, computeBasicCalibration, calibrationCompatible } from '../analysis/calibration.js';
@@ -332,8 +330,8 @@ async function openSensors(token) {
     return sensor;
   };
   const [a, g] = await Promise.allSettled([
-    acquire(app.sensors.audio, () => startAudio({ deviceId: state.micDeviceId })),
-    acquire(app.sensors.gaze, () => initGaze({ deviceId: state.camDeviceId })),
+    acquire(app.sensors.audio, () => app.services.startAudio({ deviceId: state.micDeviceId })),
+    acquire(app.sensors.gaze, () => app.services.initGaze({ deviceId: state.camDeviceId })),
   ]);
   for (const r of [a, g]) if (r.status === 'fulfilled') openingSensors.delete(r.value);
   if (token !== generation) {

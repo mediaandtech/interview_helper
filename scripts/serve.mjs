@@ -36,13 +36,15 @@ export async function resolveAsset(root,rawUrl) {
   }
 }
 
-export function createRequestHandler(root) {
+/** prefix: '/studio/' 처럼 하위 경로 배포를 흉내 낼 때 사용합니다(접두사 밖 요청은 404). */
+export function createRequestHandler(root,{prefix='/'}={}) {
   return async (request,response)=>{
     if(!['GET','HEAD'].includes(request.method)) {
       response.writeHead(405,{'allow':'GET, HEAD'}); response.end('Method Not Allowed'); return;
     }
     try {
-      const asset=await resolveAsset(root,request.url);
+      if(!request.url.startsWith(prefix)) throw httpError(404);
+      const asset=await resolveAsset(root,'/'+request.url.slice(prefix.length));
       response.writeHead(200,{
         'Content-Type':MIME_TYPES[path.extname(asset).toLowerCase()] || 'application/octet-stream',
         'Cache-Control':'no-store', 'X-Content-Type-Options':'nosniff',
@@ -59,8 +61,8 @@ export function createRequestHandler(root) {
   };
 }
 
-export function createDevServer(root = fileURLToPath(new URL('../', import.meta.url))) {
-  return http.createServer(createRequestHandler(root));
+export function createDevServer(root = fileURLToPath(new URL('../', import.meta.url)), options) {
+  return http.createServer(createRequestHandler(root,options));
 }
 
 const executedPath=process.argv[1] && path.resolve(process.argv[1]);
