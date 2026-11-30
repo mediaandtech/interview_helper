@@ -13,6 +13,7 @@ export const app = {
   settings: null,      // Settings (setup이 채움)
   sensors: { audio: null, gaze: null },
   demo: new URLSearchParams(location.search).has('demo'),
+  testMode: new URLSearchParams(location.search).has('test'),
   current: null,
   debug: new URLSearchParams(location.search).has('debug'),
 

@@ -112,3 +112,126 @@ export function createDemoGaze(clock = () => performance.now(), originMs = 0) {
     stop() {},
   };
 }
+
+/**
+ * 테스트 모드용 가상 오디오.
+ * - 보정(calibration): 초반 2초(정면·소음 측정 구간)는 조용한 실내 소음(-55 dB),
+ *   이후 4초(문장 읽기 구간)는 또렷한 목소리(-25 dB, 180 Hz)를 출력해 calibrateVoice 를 통과합니다.
+ * - 연습 시작(reset 호출 후): DEMO_SCENES 시나리오를 재생합니다.
+ */
+export function createTestAudio(clock = () => performance.now()) {
+  let practiceOrigin = null;
+  let calibOrigin = clock();
+  const demoAudio = createDemoAudio(clock, 0);
+  return {
+    demo: true,
+    testMode: true,
+    stream: null,
+    beginCalibration(ms = clock()) {
+      practiceOrigin = null;
+      calibOrigin = ms;
+    },
+    reset(ms) {
+      practiceOrigin = ms;
+      demoAudio.reset(ms);
+    },
+    read(baseDb) {
+      if (practiceOrigin != null) return demoAudio.read(baseDb);
+      const elapsedSec = (clock() - calibOrigin) / 1000;
+      if (elapsedSec < 2.05) {
+        return { db: -55 + Math.sin(elapsedSec * 7), speaking: false, hz: null };
+      }
+      const base = baseDb ?? DEMO_CALIB.baseDb;
+      const db = base + 1.5 * Math.sin(2 * Math.PI * 3.5 * elapsedSec);
+      return { db, speaking: true, hz: DEMO_CALIB.baseHz * (1 + 0.03 * Math.sin(2 * elapsedSec)) };
+    },
+    stop() {},
+  };
+}
+
+const TEST_CALIB_TARGETS = {
+  lens: [0.5, -0.05], center: [0.5, 0.5],
+  'top-left': [0.08, 0.1], up: [0.5, 0.1], 'top-right': [0.92, 0.1],
+  left: [0.06, 0.5], right: [0.94, 0.5],
+  'bottom-left': [0.08, 0.9], down: [0.5, 0.9], 'bottom-right': [0.92, 0.9],
+  'val-tl': [0.26, 0.28], 'val-tr': [0.74, 0.28], 'val-bc': [0.5, 0.76],
+};
+
+/**
+ * 테스트 모드용 가상 카메라·시선 센서.
+ * - 준비 2단계: 정면 렌즈 응시(기본 보정 통과)
+ * - 10지점 정밀 보정(.precise-dialog): 현재 목표 지점을 안정적으로 응시
+ * - 준비 3단계 검증: 마우스 커서 위치에 따라 실시간 시선 이동
+ * - 모니터링(reset 호출 후): DEMO_SCENES 시나리오 + 완전한 눈/홍채 데이터 제공
+ */
+export function createTestGaze(clock = () => performance.now()) {
+  let practiceOrigin = null;
+  let lastFrameIndex = -1;
+  let pointer = null;
+  const onPointerMove = (e) => {
+    const w = Math.max(1, window.innerWidth || 1);
+    const h = Math.max(1, window.innerHeight || 1);
+    pointer = [Math.max(0, Math.min(1, e.clientX / w)), Math.max(-0.08, Math.min(1, e.clientY / h))];
+  };
+  if (typeof window !== 'undefined') window.addEventListener('pointermove', onPointerMove, { passive: true });
+
+  function buildFrame(now, yaw, pitch, targetPos, extraEye = null) {
+    const ix = (targetPos[0] - 0.5) * 0.24;
+    const iy = (targetPos[1] - 0.5) * 0.16;
+    const blend = extraEye
+      ? { down: 0, up: 0, left: 0, right: 0, blink: 0, ...extraEye }
+      : {
+          left: Math.max(0, -(targetPos[0] - 0.5) * 1.2),
+          right: Math.max(0, (targetPos[0] - 0.5) * 1.2),
+          up: Math.max(0, -(targetPos[1] - 0.5) * 1.1),
+          down: Math.max(0, (targetPos[1] - 0.5) * 1.3),
+          blink: 0,
+        };
+    const eyeObj = () => ({ state: 'ok', aperture: 0.3, width: 0.06, iris: { x: ix, y: iy }, blend });
+    const yr = (yaw * Math.PI) / 180, pr = (pitch * Math.PI) / 180;
+    const lm = new Array(478);
+    for (let i = 0; i < 478; i++) lm[i] = project(SHAPE[i % SHAPE.length], yr, pr);
+    lm[1] = project(NOSE_TIP, yr, pr);
+    const shift = [(blend.right - blend.left) * 0.09, (blend.up - blend.down) * 0.05, 0];
+    for (const [i, p] of Object.entries(IRIS)) lm[i] = project([p[0] + shift[0], p[1] + shift[1], p[2]], yr, pr);
+    const frameIndex = Math.floor(now / 33);
+    const fresh = frameIndex !== lastFrameIndex;
+    lastFrameIndex = frameIndex;
+    return {
+      t: now,
+      fresh,
+      ageMs: 0,
+      face: { yaw, pitch, size: 0.16, eye: blend, eyes: { L: eyeObj(), R: eyeObj() } },
+      landmarks: lm,
+      quality: { reason: null, eyes: { L: 'ok', R: 'ok' } },
+    };
+  }
+
+  return {
+    demo: true,
+    testMode: true,
+    video: null,
+    reset(ms) { practiceOrigin = ms; },
+    setBase() {},
+    detect(now = clock()) {
+      const dialogTarget = typeof document !== 'undefined' ? document.querySelector('.precise-dialog')?.dataset.target : null;
+      if (dialogTarget && TEST_CALIB_TARGETS[dialogTarget]) {
+        return buildFrame(now, 0, 0, TEST_CALIB_TARGETS[dialogTarget]);
+      }
+      if (practiceOrigin != null) {
+        const t = Math.max(0, (now - practiceOrigin) / 1000);
+        const sc = demoScene(t);
+        const yaw = sc.yaw + 3 * Math.sin(0.6 * t);
+        const pitch = sc.pitch + 2 * Math.sin(0.9 * t);
+        const target = sc.eye?.right ? [0.85, 0.5] : sc.pitch < -10 ? [0.5, 0.85] : sc.yaw < -10 ? [0.15, 0.5] : [0.5, -0.02];
+        return buildFrame(now, yaw, pitch, target, { down: 0.05, ...sc.eye });
+      }
+      const inStep3 = typeof document !== 'undefined' && document.querySelector('.setup')?.dataset.wizardStep === '3';
+      if (inStep3 && pointer) return buildFrame(now, 0, 0, pointer);
+      return buildFrame(now, 0, 0, TEST_CALIB_TARGETS.lens);
+    },
+    stop() {
+      if (typeof window !== 'undefined') window.removeEventListener('pointermove', onPointerMove);
+    },
+  };
+}

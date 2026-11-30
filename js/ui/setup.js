@@ -5,7 +5,7 @@ import { calibrateVoice } from '../analysis/audio-math.js';
 import { startAudio } from '../sensors/audio.js';
 import { initGaze } from '../sensors/gaze.js';
 import { createWebcamSketch } from './webcam-sketch.js';
-import { createDemoAudio, createDemoGaze, DEMO_CALIB } from '../sensors/demo.js';
+import { createDemoAudio, createDemoGaze, createTestAudio, createTestGaze, DEMO_CALIB } from '../sensors/demo.js';
 import { frameFeature, computeBasicCalibration, calibrationCompatible } from '../analysis/calibration.js';
 import { predictScreenGaze } from '../analysis/gaze-screen-model.js';
 import { saveGazeProfile, loadGazeProfile, clearGazeProfile, realignCalibration } from '../analysis/gaze-profile.js';
@@ -42,9 +42,17 @@ const sleepFrames = (ms, onFrame) => new Promise((resolve) => {
 
 function template() { return setupView(state); }
 
-/** 상단 바 오른쪽: 중복 제거 — 데모 체험과 로컬 안내 아이콘만 유지 */
+/** 상단 바 오른쪽: 테스트 모드 토글 · 데모 체험 · 로컬 안내 아이콘 */
 function topActions() {
-  return `${button({ label: '데모 체험', id: 'demo-start', variant: 'outline', size: 'sm', attrs: 'title="카메라·마이크 없이 가상 데이터로 체험합니다"' })}
+  const on = !!app?.testMode;
+  return `${button({
+    label: on ? '테스트 모드 ON' : '테스트 모드',
+    id: 'test-mode-toggle',
+    variant: 'outline',
+    size: 'sm',
+    attrs: `aria-pressed="${on}" data-active="${on}" title="카메라·마이크 없이 준비→개인화→모니터링→리포트 전체 흐름을 체험합니다"`,
+  })}
+    ${button({ label: '데모 체험', id: 'demo-start', variant: 'outline', size: 'sm', attrs: 'title="준비 단계를 건너뛰고 바로 가상 모니터링을 체험합니다"' })}
     ${iconButton({ iconName: 'info', label: '로컬 처리 및 보관 안내', id: 'open-privacy', size: 'md' })}`;
 }
 
@@ -150,11 +158,28 @@ function updateMiniVerify(screen) {
 function syncProfileUi() {
   if (!root) return;
   const verify = root.querySelector('#setup-gaze-verify');
-  if (verify) verify.hidden = !(state.calib.screenModel?.usable && app.sensors.gaze && !app.sensors.gaze.demo);
+  const gaze = app.sensors.gaze;
+  if (verify) verify.hidden = !(state.calib.screenModel?.usable && gaze && (!gaze.demo || gaze.testMode));
   const clearBtn = root.querySelector('#clear-profile');
   if (clearBtn) clearBtn.hidden = !loadGazeProfile();
   const clearPrecise = root.querySelector('#precise-clear');
   if (clearPrecise) clearPrecise.hidden = state.calib.kind !== 'precise';
+}
+
+function syncTestModeUi() {
+  const toggle = document.getElementById('test-mode-toggle');
+  if (toggle) {
+    const on = !!app?.testMode;
+    toggle.textContent = on ? '테스트 모드 ON' : '테스트 모드';
+    toggle.setAttribute('aria-pressed', String(on));
+    toggle.dataset.active = String(on);
+  }
+  const testRunBtn = root?.querySelector('#calib-test-run');
+  if (testRunBtn) testRunBtn.hidden = !!app?.testMode || state.running || isReady();
+  const calibBtn = root?.querySelector('#calib-run');
+  if (calibBtn && !state.running && !state.tried) {
+    calibBtn.textContent = app?.testMode ? '가상 카메라 · 마이크 확인' : '카메라 · 마이크 확인';
+  }
 }
 
 function updateStart() {
@@ -163,7 +188,7 @@ function updateStart() {
   const next2Btn = root.querySelector('#step-next-2');
   const overlay = root.querySelector('#calib-overlay');
   const { audio, gaze } = app.sensors;
-  root.querySelector('#precise-run').disabled = !gaze || state.calib.yaw0 == null || state.running || gaze.demo;
+  root.querySelector('#precise-run').disabled = !gaze || state.calib.yaw0 == null || state.running || (gaze.demo && !gaze.testMode);
   root.querySelector('#precise-clear').disabled = !state.basicCalib || state.running || state.calib.kind !== 'precise';
   const faceOk = !gaze || state.calib.yaw0 != null;
   const voiceOk = !audio || state.calib.baseDb != null;
@@ -172,15 +197,17 @@ function updateStart() {
   btn.disabled = !ready;
   root.querySelector('#setup-preview').dataset.ready = String(!!gaze);
 
+  const camPrefix = gaze?.testMode ? '가상 카메라' : '카메라';
+  const micPrefix = audio?.testMode ? '가상 마이크' : '마이크';
   if (state.running) {
-    setChip('chip-cam', gaze ? 'active' : 'idle', gaze ? '카메라 확인 중…' : '카메라 연결 중…');
-    setChip('chip-mic', audio ? 'active' : 'idle', audio ? '마이크 확인 중…' : '마이크 연결 중…');
+    setChip('chip-cam', gaze ? 'active' : 'idle', gaze ? `${camPrefix} 확인 중…` : `${camPrefix} 연결 중…`);
+    setChip('chip-mic', audio ? 'active' : 'idle', audio ? `${micPrefix} 확인 중…` : `${micPrefix} 연결 중…`);
   } else if (!tried) {
-    setChip('chip-cam', 'idle', '카메라');
-    setChip('chip-mic', 'idle', '마이크');
+    setChip('chip-cam', 'idle', app?.testMode ? '가상 카메라' : '카메라');
+    setChip('chip-mic', 'idle', app?.testMode ? '가상 마이크' : '마이크');
   } else {
-    setChip('chip-cam', gaze ? (faceOk ? 'ok' : 'warn') : 'off', gaze ? (faceOk ? (state.calib.kind === 'precise' ? '시선 개인화됨' : '카메라 준비됨') : '정면 인식 실패') : '카메라 없음');
-    setChip('chip-mic', audio ? (voiceOk ? 'ok' : 'warn') : 'off', audio ? (voiceOk ? `마이크 ${state.calib.baseDb.toFixed(0)} dB` : '목소리 미감지') : '마이크 없음');
+    setChip('chip-cam', gaze ? (faceOk ? 'ok' : 'warn') : 'off', gaze ? (faceOk ? (state.calib.kind === 'precise' ? '시선 개인화됨' : `${camPrefix} 준비됨`) : '정면 인식 실패') : '카메라 없음');
+    setChip('chip-mic', audio ? (voiceOk ? 'ok' : 'warn') : 'off', audio ? (voiceOk ? `${micPrefix} ${state.calib.baseDb.toFixed(0)} dB` : '목소리 미감지') : '마이크 없음');
   }
 
   if (overlay) {
@@ -200,11 +227,14 @@ function updateStart() {
     ? '장치를 확인하고 있습니다.'
     : !ready
       ? '먼저 2단계에서 카메라 · 마이크 확인을 마쳐 주세요.'
-      : '준비가 끝났습니다. 시작하면 3초 후 측정을 시작합니다.';
+      : app?.testMode
+        ? '테스트 모드 준비가 끝났습니다. 시작하면 가상 데이터로 3초 후 측정을 시작합니다.'
+        : '준비가 끝났습니다. 시작하면 3초 후 측정을 시작합니다.';
 
+  syncTestModeUi();
   if (!tried) { btn.textContent = '모니터링 시작'; syncProfileUi(); return; }
   const missing = [!gaze && '카메라', !audio && '마이크'].filter(Boolean);
-  btn.textContent = missing.length ? `${missing.join('·')} 없이 모니터링 시작` : '모니터링 시작';
+  btn.textContent = missing.length ? `${missing.join('·')} 없이 모니터링 시작` : app?.testMode ? '테스트 모드로 모니터링 시작' : '모니터링 시작';
   syncProfileUi();
 }
 
@@ -222,6 +252,15 @@ function startDemo() {
 }
 
 async function openSensors(token) {
+  if (app.testMode) {
+    for (const k of ['audio', 'gaze']) {
+      if (app.sensors[k] && !app.sensors[k].testMode) { app.sensors[k].stop?.(); app.sensors[k] = null; }
+    }
+    app.sensors.audio ??= createTestAudio();
+    app.sensors.gaze ??= createTestGaze();
+    app.sensors.audio.beginCalibration?.();
+    return { audioErr: null, gazeErr: null };
+  }
   stopDemoSensors();
   const acquire = async (existing, create) => {
     const sensor = existing ?? await create();
@@ -404,6 +443,23 @@ export function enter(appRef, payload = {}) {
   });
   document.getElementById('topbar-right').querySelector('#open-privacy').onclick = () => root.querySelector('#privacy-modal').showModal();
   document.getElementById('topbar-right').querySelector('#demo-start').addEventListener('click', startDemo);
+  document.getElementById('topbar-right').querySelector('#test-mode-toggle').addEventListener('click', () => {
+    if (state.running) return;
+    app.testMode = !app.testMode;
+    for (const k of ['audio', 'gaze']) { app.sensors[k]?.stop?.(); app.sensors[k] = null; }
+    state.tried = false;
+    state.landmarks = null;
+    state.calib = { yaw0: null, pitch0: 0, eye0: null, baseDb: null, baseHz: null };
+    state.basicCalib = null;
+    if (state.wizardStep === 3) setWizardStep(2);
+    updateStart();
+  });
+  root.querySelector('#calib-test-run')?.addEventListener('click', () => {
+    if (state.running) return;
+    app.testMode = true;
+    syncTestModeUi();
+    runCalibration();
+  });
 
   const saveCheck = root.querySelector('#save-profile');
   if (saveCheck) {
@@ -504,7 +560,15 @@ export function enter(appRef, payload = {}) {
         updateMiniVerify(d.face ? predictScreenGaze(d.face, state.calib) : null);
       }
     }
-    return { video: g?.video ?? null, landmarks: state.landmarks, status: 'idle', neutral: true, dir: 'front' };
+    return {
+      video: g?.video ?? null,
+      landmarks: state.landmarks,
+      status: 'idle',
+      neutral: true,
+      dir: 'front',
+      demo: !!g?.demo,
+      demoHint: g?.testMode ? '테스트 모드 · 가상 카메라로 동작 중입니다' : undefined,
+    };
   });
 }
 

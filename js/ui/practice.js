@@ -272,11 +272,12 @@ async function finish() {
   setText($('record-state'), '기록을 정리하는 중…');
   const media = await (session.recording?.stop() ?? Promise.resolve({ blob: null, message: '녹화가 시작되지 않았습니다.' }));
   if (s !== session) return;
-  const demo = !!app.sensors.audio?.demo || !!app.sensors.gaze?.demo;
+  const isTest = !!app.sensors.audio?.testMode || !!app.sensors.gaze?.testMode;
+  const demo = (!!app.sensors.audio?.demo || !!app.sensors.gaze?.demo) && !isTest;
   for (const sensor of Object.values(app.sensors)) sensor?.stop?.();
   app.sensors = { audio: null, gaze: null };
   if(session.gazeFrames.length) session.recorder.push({t:total,frontal:session.gazeOut.frontal,gazeFrames:session.gazeFrames.splice(0)});
-  app.go('report', { samples: session.recorder.samples(), durationSec: total, media, demo });
+  app.go('report', { samples: session.recorder.samples(), durationSec: total, media, demo, testMode: isTest });
 }
 
 export function enter(appRef) {
@@ -299,9 +300,14 @@ export function enter(appRef) {
   toggle.addEventListener('click', toggleMetrics);
   $('close-metrics')?.addEventListener('click', toggleMetrics);
 
-  // 데모 센서는 연습 시작(카운트다운 끝) 시각에 맞춰 시나리오를 처음부터
+  // 데모·테스트 센서는 연습 시작(카운트다운 끝) 시각에 맞춰 시나리오를 처음부터
+  const isTest = !!(app.sensors.audio?.testMode || app.sensors.gaze?.testMode);
   for (const sensor of [app.sensors.audio, app.sensors.gaze]) if (sensor?.demo) sensor.reset(s.countdownEnd);
-  if (app.sensors.audio?.demo || app.sensors.gaze?.demo) $('demo-badge').hidden = false;
+  if (app.sensors.audio?.demo || app.sensors.gaze?.demo) {
+    const badgeEl = $('demo-badge');
+    badgeEl.hidden = false;
+    if (isTest && badgeEl.firstChild) badgeEl.firstChild.textContent = 'TEST';
+  }
 
   const r = rateGaugeRange(app.settings);
   s.ui.rate = createGauge($('g-rate'), { ...r, lo: app.settings.rateMin, hi: app.settings.rateMax, left: '느림', right: '빠름' });
@@ -313,8 +319,9 @@ export function enter(appRef) {
   // 데모 중에는 실제 카메라로 바로 넘어갈 수 있게
   top.querySelector('#real-camera')?.addEventListener('click', () => {
     app.demo = false;
+    app.testMode = false;
     app.sensors = { audio: null, gaze: null };
-    const url = new URL(location.href); url.searchParams.delete('demo'); history.replaceState(null, '', url);
+    const url = new URL(location.href); url.searchParams.delete('demo'); url.searchParams.delete('test'); history.replaceState(null, '', url);
     if (s) s.phase = 'done';
     app.go('setup');
   });

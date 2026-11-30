@@ -102,7 +102,7 @@ export function enter(appRef, payload = {}) {
     if (app.lastReview?.demo) release(app.lastReview);
     current = {
       id: crypto.randomUUID(), date: new Date().toLocaleString('ko-KR'), settings: structuredClone(app.settings),
-      samples: payload.samples, demo: !!payload.demo, media: payload.media ?? { blob:null, message:'녹화하지 않은 기록입니다.' }, reflection:'', markers:[],
+      samples: payload.samples, demo: !!payload.demo, testMode: !!payload.testMode, media: payload.media ?? { blob:null, message:'녹화하지 않은 기록입니다.' }, reflection:'', markers:[],
     };
     current.url = current.media.blob ? URL.createObjectURL(current.media.blob) : null;
     current.review = buildReview(current.samples,current.settings,payload.durationSec);

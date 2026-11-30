@@ -2,7 +2,7 @@ import { gazeView } from './views.js';
 // 사용자가 보정에 사용하지 않은 별도 표본으로 두 계산 방식을 직접 비교합니다.
 import { CALIB } from '../config.js';
 import { initGaze } from '../sensors/gaze.js';
-import { createDemoGaze } from '../sensors/demo.js';
+import { createDemoGaze, createTestGaze } from '../sensors/demo.js';
 import { GAZE_REASON_TEXT } from '../analysis/gaze-logic.js';
 import { createGazePipeline } from '../analysis/gaze-pipeline.js';
 import { frameFeature, computeBasicCalibration } from '../analysis/calibration.js';
@@ -91,7 +91,7 @@ async function begin() {
   st.results=[];st.recorded=[];st.calibFrames=[];st.existingCalib=app.settings?.calib?.yaw0!=null?structuredClone(app.settings.calib):null;
   try {
     if(!st.gaze) {
-      const gaze=app.demo?createDemoGaze():await initGaze();
+      const gaze=app.testMode?createTestGaze():app.demo?createDemoGaze():await initGaze();
       if(token!==generation){gaze.stop();return;}st.gaze=gaze;
     }
     st.gaze.setBase?.(null);st.phase='calib';st.phaseStart=performance.now();

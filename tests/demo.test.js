@@ -1,8 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEMO_SCENES, demoScene, createDemoAudio, createDemoGaze, DEMO_CALIB } from '../js/sensors/demo.js';
+import { DEMO_SCENES, demoScene, createDemoAudio, createDemoGaze, createTestAudio, createTestGaze, DEMO_CALIB } from '../js/sensors/demo.js';
 import { createSyllableEstimator } from '../js/analysis/syllables.js';
 import { analyzeGaze } from '../js/analysis/gaze-logic.js';
+import { frameFeature, computeBasicCalibration } from '../js/analysis/calibration.js';
+import { calibrateVoice } from '../js/analysis/audio-math.js';
 
 test('demo scenario cycles through every state', () => {
   const names = DEMO_SCENES.map((s) => s.name);
@@ -48,4 +50,40 @@ test('demo gaze: lookDown is a head-down, eyesRight is eyes only', () => {
   now = at('eyesRight') * 1000;
   const g2 = analyzeGaze(gaze.detect(now).face, DEMO_CALIB);
   assert.deepEqual([g2.head.ok, g2.eye.dir], [true, 'right']);
+});
+
+test('test mode virtual sensors pass basic calibration and switch to practice scenario on reset', () => {
+  let now = 1000;
+  const audio = createTestAudio(() => now);
+  const gaze = createTestGaze(() => now);
+  assert.equal(audio.testMode, true);
+  assert.equal(gaze.testMode, true);
+  // 2단계 기본 보정: 초반 2초(정면+주변 소음) → 이후 4초(발화)
+  const features = [];
+  const noise = [];
+  for (let i = 0; i < 20; i++) {
+    now += 100;
+    const d = gaze.detect(now);
+    const f = frameFeature(d);
+    assert.equal(f.issue, null);
+    features.push(f);
+    noise.push(audio.read(null).db);
+  }
+  const basic = computeBasicCalibration(features);
+  assert.ok(basic && basic.yaw0 != null && basic.iris0?.L);
+  const voiceFrames = [];
+  for (let i = 0; i < 40; i++) {
+    now += 100;
+    const a = audio.read(null);
+    voiceFrames.push({ db: a.db, hz: a.hz });
+  }
+  const voice = calibrateVoice(voiceFrames, noise[10]);
+  assert.ok(voice && voice.baseDb > -30 && voice.baseHz > 150);
+  // 모니터링 전환(reset) 후 시나리오 재생
+  gaze.reset(now);
+  audio.reset(now);
+  const dAfter = gaze.detect(now + 10000);
+  assert.equal(analyzeGaze(dAfter.face, basic).head.dir, 'down');
+  gaze.stop();
+  audio.stop();
 });
