@@ -81,3 +81,58 @@ test('parseImportedReview validates and restores exported review JSON', () => {
   assert.equal(res.session.review.durationSec, 2);
   assert.equal(res.session.imported, true);
 });
+
+test('parseImportedReview coerces malformed sample, gaze-frame and calib fields instead of crashing later', () => {
+  const res = parseImportedReview(JSON.stringify({
+    settings: { question: 'q', calib: { kind: 5, validation: {}, screenModel: 'x' } },
+    samples: [
+      { t: 0, gazeFrames: [null, { t: 'x' }, { t: 0.1, frontal: 'yes', dir: 3, irisDist: 'abc', head: 'left', screen: { zone: 5 } }] },
+      { t: 0.2, rate: '300', deltaDb: 'loud', hz: {}, speaking: 'true', frontal: 1 },
+    ],
+  }));
+  assert.equal(res.ok, true);
+  const [first, second] = res.session.samples;
+  assert.equal(first.gazeFrames.length, 1);
+  const frame = first.gazeFrames[0];
+  assert.equal(frame.frontal, null);
+  assert.equal(frame.dir, null);
+  assert.equal(frame.irisDist, null);
+  assert.equal(frame.head, null);
+  assert.equal(frame.screen, null);
+  assert.equal(second.rate, 300);
+  assert.equal(second.deltaDb, null);
+  assert.equal(second.hz, null);
+  assert.equal(second.speaking, false);
+  assert.equal(second.frontal, null);
+  const calib = res.session.settings.calib;
+  assert.equal(calib.validation, undefined);
+  assert.equal(calib.screenModel, undefined);
+  assert.equal(calib.kind, undefined);
+});
+
+test('parseImportedReview returns an error instead of throwing on unexpected data', () => {
+  const hostile = { settings: {}, samples: [{ get t() { throw new Error('boom'); } }] };
+  const res = parseImportedReview(hostile);
+  assert.equal(res.ok, false);
+  assert.match(res.error, /불러오지 못했습니다/);
+});
+
+test('a well-formed export round-trips through import with the same review summary', () => {
+  const frame = (t, frontal, zone) => ({ t, frontal, dir: frontal ? 'front' : 'left', head: { dir: 'front', ok: true }, eye: { dir: frontal ? 'front' : 'left', ok: frontal, source: 'both' },
+    screen: zone ? { zone, zoneLabel: zone, x: 0.2, y: 0.3, isLens: false, irisDist: 0.1, cell: { col: -1, row: -1 } } : null, irisDist: 0.12,
+    blend: { dir: 'front', frontal: true }, iris: { dir: frontal ? 'front' : 'left', frontal } });
+  const samples = Array.from({ length: 30 }, (_, i) => ({
+    t: i * 0.1, frontal: i % 3 !== 0, dir: 'front', speaking: i % 4 !== 0, db: -30, deltaDb: (i % 5) - 2, hz: 150 + i, rate: 250 + i * 3,
+    gazeFrames: [frame(i * 0.1, i % 3 !== 0, i % 2 ? 'top-left' : 'center'), frame(i * 0.1 + 0.05, true, 'center')],
+  }));
+  const settings = { question: 'q', durationSec: 60, rateMin: 260, rateMax: 320, calib: { kind: 'precise', validation: { meanError: 0.05, zoneMatchPct: 80 }, screenModel: { usable: true, targetCount: 10 } } };
+  const original = buildReview(samples, settings, 3);
+  const res = parseImportedReview(JSON.stringify({ id: 'x', settings, samples, review: { durationSec: 3 } }));
+  assert.equal(res.ok, true);
+  const r = res.session.review;
+  for (const k of ['frontalPct', 'avgRate', 'avgDeltaDb', 'volumeStdDb', 'pitchSt', 'avgIrisDist', 'gazeUnknownSec']) assert.deepEqual(r[k], original[k], k);
+  assert.deepEqual(r.gazeZones, original.gazeZones);
+  assert.deepEqual(r.intervals, original.intervals);
+  assert.equal(res.session.settings.calib.validation.zoneMatchPct, 80);
+  assert.equal(res.session.settings.calib.screenModel.targetCount, 10);
+});
