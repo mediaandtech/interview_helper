@@ -73,8 +73,19 @@ const {launchBrowser,artifactPath}=require('./browser-support.cjs');
   await page.locator('#report-menu > summary').click();
   await page.locator('.report-strip h1').click();
   if(await page.locator('#report-menu').evaluate(el=>el.open)) throw Error('menu did not close on outside click');
+  // 내보낸 JSON 을 두 번 불러와도 기록이 겹치지 않고 각각 전환 가능
+  const dl=page.waitForEvent('download');
+  await page.locator('#report-menu > summary').click();
+  await page.locator('#download-notes').click();
+  const file=await (await dl).path();
+  for(let i=0;i<2;i++){await page.locator('#report-import-file').setInputFiles(file);await page.waitForFunction(n=>(app.reviewSessions?.length??0)>=n,i+1);}
+  const ids=await page.evaluate(()=>app.reviewSessions.map(x=>x.id));
+  if(new Set(ids).size!==ids.length) throw Error('duplicate session ids after re-import: '+ids);
+  const target=await page.evaluate(()=>app.reviewSessions.find(x=>x!==app.lastReview).id);
+  await page.locator('#session-switcher').selectOption(target);
+  await page.waitForFunction(id=>app.lastReview?.id===id,target);
   await page.screenshot({path:artifactPath('report-after-checks.png')});
-  console.log(JSON.stringify({errors,completed:'memo retention across tabs, HTML-safe marker, tab arrows, print panels + recovery, moment select/filter, menu keyboard/escape/outside click'}));
+  console.log(JSON.stringify({errors,completed:'memo retention across tabs, HTML-safe marker, tab arrows, print panels + recovery, moment select/filter, menu keyboard/escape/outside click, re-import switching'}));
  } finally {await browser.close();}
  if(errors.length)process.exitCode=1;
 })().catch(e=>{console.error(e);process.exit(1);});

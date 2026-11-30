@@ -136,3 +136,11 @@ test('a well-formed export round-trips through import with the same review summa
   assert.equal(res.session.settings.calib.validation.zoneMatchPct, 80);
   assert.equal(res.session.settings.calib.screenModel.targetCount, 10);
 });
+
+test('each import gets its own session id so re-importing an exported file never collides', () => {
+  const json = JSON.stringify({ id: 'session-1', settings: {}, samples: [{ t: 0 }] });
+  const a = parseImportedReview(json).session, b = parseImportedReview(json).session;
+  assert.notEqual(a.id, 'session-1');
+  assert.notEqual(a.id, b.id);
+  assert.equal(a.sourceId, 'session-1');
+});

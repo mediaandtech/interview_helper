@@ -179,7 +179,9 @@ function restoreImportedReview(rawText) {
       .sort((a, b) => a.t - b.t)
     : [];
   const session = {
-    id: typeof data.id === 'string' && data.id.trim() ? data.id.trim() : `import-${Date.now()}`,
+    // 같은 파일을 다시 불러와도 기록이 겹치지 않도록 항상 새 id 를 쓰고, 원래 id 는 sourceId 로 남깁니다.
+    id: `import-${globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`}`,
+    sourceId: typeof data.id === 'string' && data.id.trim() ? data.id.trim().slice(0, 100) : null,
     date: typeof data.date === 'string' && data.date.trim() ? data.date.trim() : new Date().toLocaleString('ko-KR'),
     settings,
     samples,
