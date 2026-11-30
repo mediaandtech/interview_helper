@@ -1028,7 +1028,7 @@ dialog.studio-dialog::backdrop { background: var(--scrim); backdrop-filter: blur
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(320px, 0.95fr);
+  grid-template-columns: minmax(0, 1.7fr) minmax(320px, 1fr);
   gap: 16px;
 }
 .report-stage-col {

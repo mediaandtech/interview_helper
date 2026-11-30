@@ -4,7 +4,7 @@ import { once } from 'node:events';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createDevServer } from './serve.mjs';
-const suites={setup:'browser-setup-smoke.cjs',review:'browser-review-smoke.cjs',gaze:'browser-gaze-smoke.cjs',print:'print-check.cjs',offline:'offline-check.cjs'};
+const suites={setup:'browser-setup-smoke.cjs',review:'browser-review-smoke.cjs',report:'browser-report-smoke.cjs',gaze:'browser-gaze-smoke.cjs',print:'print-check.cjs',offline:'offline-check.cjs'};
 const args=process.argv.slice(2);
 const skipBuild=args.includes('--no-build');
 const selected=args.find(a=>!a.startsWith('--'))??'all';
@@ -15,7 +15,7 @@ async function build() {
   const [code]=await once(proc,'exit');
   if(code!==0) throw new Error('빌드에 실패했습니다.');
 }
-if(selected!=='all' && !suites[selected]) {console.error('사용법: node scripts/test-browser.mjs [all|setup|review|gaze|print|offline] [--no-build]');process.exitCode=1;}
+if(selected!=='all' && !suites[selected]) {console.error('사용법: node scripts/test-browser.mjs [all|setup|review|report|gaze|print|offline] [--no-build]');process.exitCode=1;}
 else {
   if(!skipBuild) await build();
   const server=createDevServer(distRoot);
