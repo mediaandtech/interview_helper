@@ -1,10 +1,10 @@
-"""캐시 없이 정적 파일을 제공하는 로컬 서버. 사용법: python3 scripts/serve.py [포트]"""
+"""빌드 결과(dist/)를 캐시 없이 제공하는 로컬 서버. 먼저 npm run build. 사용법: python3 scripts/serve.py [포트]"""
 import http.server
 import os
 import sys
 
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8081
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'dist')
 
 
 class NoCacheHandler(http.server.SimpleHTTPRequestHandler):

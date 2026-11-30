@@ -4,7 +4,7 @@
 
 ## 개발 환경과 실행
 
-이 프로젝트는 브라우저 JavaScript 앱입니다. **Python 가상환경은 사용하지 않으며, Node.js만으로 실행·테스트할 수 있습니다.** 팀 개발 버전은 **Node.js 24.22.3**으로 고정했으며, `.nvmrc`가 기준 파일입니다. Node.js 22 이상에서도 단위 테스트를 확인했지만 협업 시에는 고정 버전을 사용하세요.
+이 프로젝트는 **Preact + Vite** 기반 브라우저 앱입니다. 화면은 Preact 컴포넌트(JSX)로 그리고, 센서·계산·녹화는 기존 순수 JavaScript 모듈을 그대로 사용합니다. **Python 가상환경은 사용하지 않으며, Node.js만으로 실행·테스트할 수 있습니다.** 팀 개발 버전은 **Node.js 24.22.3**으로 고정했으며, `.nvmrc`가 기준 파일입니다. Node.js 22 이상에서도 단위 테스트를 확인했지만 협업 시에는 고정 버전을 사용하세요.
 
 저장소를 clone한 뒤 프로젝트 폴더에서 실행합니다.
 
@@ -13,7 +13,7 @@ npm ci
 npm start
 ```
 
-Chrome에서 `http://localhost:8081`을 엽니다. macOS/Linux의 nvm 사용자는 설치 전에 `nvm install`, `nvm use`로 버전을 맞춥니다.
+`npm start`는 배포 빌드(`dist/`)를 만든 뒤 미리보기 서버를 띄웁니다. Chrome에서 `http://127.0.0.1:5500/`을 엽니다. macOS/Linux의 nvm 사용자는 설치 전에 `nvm install`, `nvm use`로 버전을 맞춥니다.
 
 Windows에서는 [nvm-windows](https://github.com/nvm-windows/nvm)를 설치한 뒤 PowerShell에서 다음을 실행합니다. 스크립트가 `.nvmrc`를 읽어 같은 버전을 설치·선택하고 실제 적용 여부까지 확인합니다.
 
@@ -26,16 +26,18 @@ npm.cmd start
 
 `-ExecutionPolicy Bypass`는 위 스크립트를 실행하는 프로세스에만 적용하며 시스템 실행 정책을 변경하지 않습니다. nvm-windows를 사용하지 않는 경우에도 동일한 Node.js 버전을 직접 설치한 뒤 `npm.cmd run doctor`로 확인할 수 있습니다.
 
-포트 변경은 `npm start -- 9000`입니다. macOS·Windows·Linux에서 같은 npm 명령을 사용합니다.
+포트 변경은 `npm start -- --port 9000`(개발 서버는 `npm run dev -- --port 9000`)입니다. macOS·Windows·Linux에서 같은 npm 명령을 사용합니다.
 
 - `npm run doctor`: 현재 Node.js와 `.nvmrc` 버전 일치 확인 (`npm start`와 `npm run dev`도 시작 전에 자동 확인)
 - `npm ci`: lock 파일의 동일한 개발 의존성 설치
-- `npm start` / `npm run dev`: 캐시 없는 로컬 서버 실행, 별도 빌드 없음
-- `npm test`: 단위·회귀 테스트
+- `npm run dev`: Vite 개발 서버 + Tailwind CSS 감시(저장 시 자동 반영)
+- `npm run build`: Tailwind CSS 생성 후 `dist/`에 정적 배포 빌드 (상대 경로라 하위 경로 배포 가능)
+- `npm start` / `npm run preview`: 빌드 결과를 로컬에서 확인 (`start`는 빌드까지 수행)
+- `npm test`: 단위·회귀 테스트(`node --test`) + 컴포넌트 동작·접근성 테스트(`vitest`)
 - `npm run setup:browser`: 브라우저 검증용 Chromium 최초 설치
-- `npm run test:browser`: 로컬에서 임시 서버를 자동 실행해 분석·시선·인쇄 검증 (CI에서는 실행하지 않음)
+- `npm run test:browser`: 배포 빌드를 임시 서버로 띄워 준비·분석·리포트·모니터링·시선·인쇄·오프라인(하위 경로) 검증 (CI에서는 실행하지 않음, `--no-build`로 기존 `dist/` 재사용)
 
-런타임 외부 패키지와 API 키는 필요하지 않습니다. Playwright는 개발 검증에만 사용합니다. 검증 결과는 Git에서 제외되는 `.artifacts/`에 저장합니다. 배포는 정적 파일을 HTTPS로 제공하면 됩니다. `file://` 대신 로컬 서버를 사용하세요.
+런타임 외부 패키지와 API 키는 필요하지 않습니다. Playwright는 개발 검증에만 사용합니다. 검증 결과는 Git에서 제외되는 `.artifacts/`에 저장합니다. 배포는 `npm run build`로 만든 `dist/`를 HTTPS 정적 호스팅에 올리면 됩니다. 런타임에 CDN·외부 폰트·외부 API를 사용하지 않습니다. `file://` 대신 로컬 서버를 사용하세요.
 
 자세한 설치·검증·PR 절차는 [CONTRIBUTING.md](CONTRIBUTING.md)를 참고하세요. Node.js 버전 정책은 [공식 릴리스 안내](https://nodejs.org/en/about/previous-releases), 브라우저 설치는 [Playwright 안내](https://playwright.dev/docs/browsers)를 기준으로 합니다.
 
@@ -79,17 +81,19 @@ npm.cmd start
 
 ## 디자인
 
-- **Interview Studio v6 이중 표면(Dual-Surface)** 테마(밝은 Warm Cream & Forest 면 + 어두운 Deep Forest 무대)와 **Tailwind CSS v4** 정적 빌드 파이프라인을 사용합니다.
+- **Interview Studio v7** 테마: 준비·리포트는 펄 화이트 작업 면(준비 화면에만 민트·시안·라일락의 옅은 배경), 실시간 모니터링은 잉크 차콜 무대, 주 동작은 깊은 청록입니다. **Tailwind CSS v4** 정적 빌드 파이프라인을 유지합니다.
+- 모션은 Motion(JavaScript)과 CSS 전환을 쓰며, 모션 감소 설정을 존중하고 측정·보정 중에는 장식 모션을 멈춥니다.
 - 원본 토큰은 `css/tokens.css`, Tailwind v4 진입점은 `css/tailwind.css`, 앱 컴포넌트 스타일은 `css/app.css`이며 `npm run build:css`로 생성한 `css/tailwind.out.css`를 오프라인으로 로드합니다.
-- 재사용 부품: `js/ui/components.js` · 기준 문서: `design-system/speechboard/MASTER.md` · 진단 리포트: `design-system/speechboard/AUDIT.md` · 살아 있는 예시: `styleguide.html` (서버 실행 후 `/styleguide.html`)
+- 재사용 부품: `js/ui/preact/components/` (Preact) · 기준 문서: `design-system/speechboard/MASTER.md` · 진단 리포트: `design-system/speechboard/AUDIT.md` · 살아 있는 예시: `styleguide.html` (서버 실행 후 `/styleguide.html`)
 
 ## 구조
 
 - `js/analysis/review.js`: 점수 없는 관찰 요약, 공백을 분리한 구간, 시각 기반 표본 조회
 - `js/media-recorder.js`: 선택적 MediaRecorder 녹화 및 종료 처리
-- `js/ui/setup.js`, `practice.js`, `report.js`: 준비, 모니터링, 분석(재생·메모·비교)
+- `js/ui/setup.js`, `practice.js`, `report.js`, `gazetest.js`: 화면 컨트롤러(장치·측정 루프·녹화·세션 소유)
+- `js/ui/preact/`: Preact 화면(`screens/`), 공통 컴포넌트(`components/`), 셸, 저장소·마운트 연결, 모션 공통 처리
 - `js/sensors/`: 로컬 카메라·마이크 및 데모 센서
-- `vendor/`: p5 및 MediaPipe 모델·WASM
+- `public/vendor/`: p5 및 MediaPipe 모델·WASM (빌드 시 그대로 복사, 같은 `vendor/` 경로로 제공)
 - `tests/`: 단위·회귀 테스트
 
 이전 종합 평가·자동 조언·외부 음성 인식 모듈은 제거했습니다. 말하기 속도는 로컬 마이크의 음량 변화로만 추정하며, 분석 화면은 `analysis/review.js`의 관찰 요약을 사용합니다. `docs/superpowers/`는 이전 발표 대시보드 설계 기록이며, 현재 동작은 이 README를 기준으로 합니다.

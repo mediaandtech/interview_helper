@@ -5,7 +5,7 @@ import { buildReview, nearestSample, parseImportedReview } from '../analysis/rev
 import { GAZE_REASON_TEXT } from '../analysis/gaze-logic.js';
 import { formatClock } from '../util/time.js';
 import { createReportChart } from './report-sketch.js';
-import { showToast } from './components.js';
+import { showToast } from './toast.js';
 import { confirmDialog } from './preact/components/Dialog.jsx';
 import { createStore } from './preact/store.js';
 import { mountScreen } from './preact/bridges/mount.js';

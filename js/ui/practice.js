@@ -18,7 +18,7 @@ import { startRecording } from '../media-recorder.js';
 import { demoScene } from '../sensors/demo.js';
 import { createWebcamSketch } from './webcam-sketch.js';
 import { createSparkline } from './sparkline-sketch.js';
-import { showToast } from './components.js';
+import { showToast } from './toast.js';
 import { debugLine } from './app.js';
 import { createStore } from './preact/store.js';
 import { mountScreen } from './preact/bridges/mount.js';

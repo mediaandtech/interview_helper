@@ -1,6 +1,6 @@
 # 실시간 모니터링 화면 (`practice`) — MASTER 보충 규칙
 
-- **표면**: **어두운 딥 포레스트 무대**(`.practice` 컨텍스트가 `--background: var(--stage)`, `--card: var(--stage-raise)`, `--primary: var(--live)` 등으로 재바인딩).
+- **표면**: **잉크 차콜 무대**(`.practice` 컨텍스트가 `--background: var(--stage)`, `--card: var(--stage-raise)`, `--primary: var(--live)` 등으로 재바인딩).
 - **몰입 레이아웃**: `body[data-screen='practice']`에서 좌측 아이콘 레일과 상단 툴바를 숨기고 100dvh 전체를 통화 무대로 사용합니다.
 - **상단 라이브 바(`.live-bar`)**: 연습 제목(한 줄 말줄임), 녹화 상태 배지(녹화 시에만 `destructive`), 상태 문구.
 - **본문(`.live-body`)**:

@@ -10,7 +10,7 @@ import { saveGazeProfile, loadGazeProfile, clearGazeProfile, realignCalibration 
 import { showPreciseCalibration } from './precise-calibration.js';
 import { parseImportedReview } from '../analysis/review.js';
 import { debugLine } from './app.js';
-import { showToast } from './components.js';
+import { showToast } from './toast.js';
 import { confirmDialog } from './preact/components/Dialog.jsx';
 import { h } from 'preact';
 import { createStore } from './preact/store.js';
