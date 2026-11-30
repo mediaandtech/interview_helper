@@ -9,7 +9,7 @@ npm ci
 npm start
 ```
 
-`npm start`는 배포 빌드 후 `http://127.0.0.1:5500/`에서 미리보기를 엽니다. 화면을 고치는 중에는 `npm run dev`(Vite 개발 서버 + Tailwind 감시)를 사용하세요. 포트가 사용 중이면 `npm run dev -- --port 9000`처럼 다른 포트를 선택하세요. nvm을 사용한다면 먼저 `nvm install`, `nvm use`를 실행합니다. Windows에서는 [nvm-windows](https://github.com/nvm-windows/nvm)를 설치한 뒤 다음 명령을 실행합니다.
+`npm start`는 배포 빌드 후 `http://127.0.0.1:5500/`에서 미리보기를 엽니다. 화면을 고치는 중에는 `npm run dev`(Vite 개발 서버 + Tailwind 감시)를 사용하세요. 포트가 사용 중이면 `npm run dev -- --port 9000`처럼 다른 포트를 선택하세요. Vite는 프로젝트당 개발 서버 하나만 허용하므로, 이미 실행 중인 `npm run dev`가 있으면 그 창을 사용하세요. nvm을 사용한다면 먼저 `nvm install`, `nvm use`를 실행합니다. Windows에서는 [nvm-windows](https://github.com/nvm-windows/nvm)를 설치한 뒤 다음 명령을 실행합니다.
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\use-node.ps1
