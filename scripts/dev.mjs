@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 const bin = (name) => fileURLToPath(new URL(`../node_modules/.bin/${name}${process.platform === 'win32' ? '.cmd' : ''}`, import.meta.url));
 const opts = { stdio: 'inherit', shell: process.platform === 'win32' };
 const children = [
-  spawn(bin('tailwindcss'), ['-i', 'css/tailwind.css', '-o', 'css/tailwind.out.css', '--watch=always'], opts),
+  spawn(bin('tailwindcss'), ['-i', 'css/tailwind.css', '-o', 'css/tailwind.out.css', '--minify', '--watch=always'], opts),
   spawn(bin('vite'), process.argv.slice(2), opts),
 ];
 const stop = () => { for (const c of children) c.kill(); };

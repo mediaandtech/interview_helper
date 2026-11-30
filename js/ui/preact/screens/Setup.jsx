@@ -84,6 +84,8 @@ export function SetupScreen({ store, live, actions, vm: getVm }) {
   const panels = useRef({});
   const lastStep = useRef(step);
   const fileRef = useRef(null);
+  // 키워드 메모 펼침은 진입 시 한 번만 정하고 이후에는 사용자가 연 상태를 유지합니다(입력을 지워도 접히지 않음).
+  const promptInitiallyOpen = useRef(!!f.promptNotes).current;
   useLayoutEffect(() => {
     if (lastStep.current === step) return;
     lastStep.current = step;
@@ -118,7 +120,7 @@ export function SetupScreen({ store, live, actions, vm: getVm }) {
                 defaultValue={f.question} onInput={(e) => actions.setForm({ question: e.currentTarget.value })} />
               <datalist id="recent-questions">{st.recentQuestions.map((q) => <option key={q} value={q} />)}</datalist>
             </Field>
-            <details class="prompt-details" id="prompt-details" open={!!f.promptNotes || undefined}>
+            <details class="prompt-details" id="prompt-details" open={promptInitiallyOpen || undefined}>
               <summary>렌즈 아래 키워드 메모 (선택)</summary>
               <textarea class="textarea prompt-textarea" id="prompt-notes" rows={2} maxLength={500} aria-label="렌즈 아래 키워드 메모"
                 placeholder="답변 중 카메라 렌즈 아래 작게 띄울 핵심 키워드 (예: 결론 → 경험 → 수치)"
