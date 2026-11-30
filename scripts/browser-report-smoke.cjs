@@ -77,7 +77,16 @@ const {launchBrowser,artifactPath}=require('./browser-support.cjs');
   const dl=page.waitForEvent('download');
   await page.locator('#report-menu > summary').click();
   await page.locator('#download-notes').click();
-  const file=await (await dl).path();
+  const demoFile=await (await dl).path();
+  const exported=JSON.parse(require('fs').readFileSync(demoFile,'utf8'));
+  if(exported.demo!==true || !('testMode' in exported)) throw Error('export must carry demo/testMode flags');
+  // 데모 기록을 다시 불러오면 TEST 로 표시되고 실제 기록 보관 목록에는 들어가지 않음
+  await page.locator('#report-import-file').setInputFiles(demoFile);
+  await page.waitForFunction(()=>app.lastReview?.imported===true);
+  if(await page.evaluate(()=>app.reviewSessions.length)!==0) throw Error('re-imported demo counted as a real session');
+  // 실제 기록 JSON 은 두 번 불러와도 서로 다른 기록으로 보관
+  const file=require('path').join(require('os').tmpdir(),`real-${Date.now()}.json`);
+  require('fs').writeFileSync(file,JSON.stringify({...exported,demo:false,testMode:false}));
   for(let i=0;i<2;i++){await page.locator('#report-import-file').setInputFiles(file);await page.waitForFunction(n=>(app.reviewSessions?.length??0)>=n,i+1);}
   const ids=await page.evaluate(()=>app.reviewSessions.map(x=>x.id));
   if(new Set(ids).size!==ids.length) throw Error('duplicate session ids after re-import: '+ids);

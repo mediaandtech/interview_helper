@@ -142,8 +142,8 @@ async function deleteMedia() {
 
 function downloadNotes() {
   closeMenu();
-  const { id, date, settings, samples, review, reflection, markers, demo } = current;
-  download(new Blob([JSON.stringify({ id, date, settings, samples, review, reflection, markers, demo }, null, 2)], { type: 'application/json' }), `review-${id}.json`);
+  const { id, date, settings, samples, review, reflection, markers, demo, testMode } = current;
+  download(new Blob([JSON.stringify({ id, date, settings, samples, review, reflection, markers, demo: !!demo, testMode: !!testMode }, null, 2)], { type: 'application/json' }), `review-${id}.json`);
   showToast('측정값 · 메모 JSON을 저장했습니다.');
 }
 
@@ -203,8 +203,11 @@ function resolveSession(payload) {
   if (payload.importedSession) {
     if (app.lastReview?.demo) release(app.lastReview);
     const session = payload.importedSession;
-    app.reviewSessions.push(session);
-    while (app.reviewSessions.length > 5) release(app.reviewSessions.shift());
+    // 데모 기록은 다시 불러와도 실제 기록 보관·비교 대상에 넣지 않습니다(실시간 데모와 같은 규칙).
+    if (!session.demo) {
+      app.reviewSessions.push(session);
+      while (app.reviewSessions.length > 5) release(app.reviewSessions.shift());
+    }
     app.lastReview = session;
     showToast('저장된 리포트 JSON을 불러왔습니다.');
     return session;

@@ -144,3 +144,12 @@ test('each import gets its own session id so re-importing an exported file never
   assert.notEqual(a.id, b.id);
   assert.equal(a.sourceId, 'session-1');
 });
+
+test('import keeps demo/test flags from the exported file', () => {
+  const res = parseImportedReview(JSON.stringify({ settings: {}, samples: [{ t: 0 }], demo: true, testMode: true }));
+  assert.equal(res.session.demo, true);
+  assert.equal(res.session.testMode, true);
+  const real = parseImportedReview(JSON.stringify({ settings: {}, samples: [{ t: 0 }] }));
+  assert.equal(real.session.demo, false);
+  assert.equal(real.session.testMode, false);
+});
