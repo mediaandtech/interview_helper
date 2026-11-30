@@ -355,6 +355,30 @@ dialog.studio-dialog::backdrop { background: var(--scrim); backdrop-filter: blur
 .dialog-foot { padding: 14px 20px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; gap: 8px; }
 .info-list { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 10px; font-size: 13px; color: var(--muted-foreground); }
 .info-list b { color: var(--foreground); }
+.confirm-message { font-size: 14px; line-height: 1.6; color: var(--foreground); }
+
+/* 경량 상태 토스트 */
+.studio-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  z-index: var(--z-skip);
+  transform: translate(-50%, 16px);
+  opacity: 0;
+  pointer-events: none;
+  max-width: min(440px, calc(100vw - 24px));
+  padding: 10px 18px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--stage-line);
+  background: var(--stage-raise);
+  color: var(--stage-text);
+  box-shadow: var(--shadow-float);
+  font-size: 13px;
+  font-weight: 650;
+  text-align: center;
+  transition: opacity var(--dur-fast) var(--ease-standard), transform var(--dur-fast) var(--ease-standard);
+}
+.studio-toast[data-open='true'] { opacity: 1; transform: translate(-50%, 0); }
 
 /* 드롭다운 액션 메뉴 */
 .action-menu { position: relative; }
@@ -632,10 +656,58 @@ dialog.studio-dialog::backdrop { background: var(--scrim); backdrop-filter: blur
 .device-chip[data-state='active'] { background: var(--secondary); border-color: var(--primary); color: var(--primary); }
 .device-chip[data-state='warn'] { background: var(--warn-bg); border-color: var(--warn-border); color: var(--warn); }
 .device-chip[data-state='off'] { opacity: 0.65; }
+.mic-meter {
+  width: 58px;
+  height: 7px;
+  border-radius: var(--radius-pill);
+  background: var(--muted);
+  border: 1px solid var(--border);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.mic-meter-fill {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--primary);
+  transition: width 70ms linear;
+}
+.device-selects {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--card);
+}
+.device-select-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 220px;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--muted-foreground);
+}
+.device-select-item > span { flex-shrink: 0; }
+.device-select { min-height: 34px !important; padding: 5px 32px 5px 10px !important; font-size: 12px; }
 
 .inline-field { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .inline-field .label { margin: 0; }
 .setup-switches { display: flex; flex-direction: column; gap: 8px; }
+.prompt-details {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 7px 12px;
+  background: var(--background);
+}
+.prompt-details > summary { font-size: 12px; font-weight: 650; color: var(--muted-foreground); }
+.prompt-details[open] > summary { color: var(--foreground); margin-bottom: 8px; }
+.prompt-textarea { min-height: 54px !important; font-size: 13px; padding: 7px 10px !important; }
 
 /* ── ② 실시간 모니터링 & 정밀 보정 (v6 어두운 딥 포레스트 무대) ── */
 .practice, .precise-dialog {
@@ -713,6 +785,38 @@ dialog.studio-dialog::backdrop { background: var(--scrim); backdrop-filter: blur
 .gaze-pill .cum { border-left: 1px solid var(--stage-line); padding-left: 10px; font-size: 12px; color: var(--stage-muted); font-weight: 500; }
 .countdown { position: absolute; inset: 0; z-index: 3; display: grid; place-items: center; color: var(--live); font-size: min(20vw, 150px); font-weight: 800; font-variant-numeric: tabular-nums; pointer-events: none; }
 .countdown:empty { display: none; }
+.lens-prompt {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(440px, calc(100% - 220px));
+  padding: 7px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--stage-line);
+  background: var(--scrim-strong);
+  backdrop-filter: blur(8px);
+  color: var(--stage-text);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.lens-prompt-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.lens-prompt.is-collapsed .lens-prompt-text { display: none; }
+.lens-prompt-toggle {
+  flex: none;
+  padding: 3px 8px;
+  border: 1px solid var(--stage-line);
+  border-radius: var(--radius-pill);
+  background: var(--stage-hover);
+  color: var(--stage-muted);
+  font-size: 11px;
+  font-weight: 650;
+}
+.lens-prompt-toggle:hover { color: var(--stage-text); }
 .angles {
   position: absolute;
   bottom: 14px;
@@ -843,7 +947,15 @@ dialog.studio-dialog::backdrop { background: var(--scrim); backdrop-filter: blur
 .report-strip-meta { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .strip-title-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .strip-title-row h1 { font-size: 18px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.strip-sub-row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
 .strip-date { font-size: 12px; color: var(--muted-foreground); }
+.session-switcher {
+  width: auto !important;
+  max-width: 240px;
+  min-height: 30px !important;
+  padding: 4px 28px 4px 10px !important;
+  font-size: 12px;
+}
 .report-kpi-row { display: flex; align-items: stretch; gap: 8px; flex-wrap: wrap; }
 .kpi-pill {
   display: flex;
@@ -877,13 +989,36 @@ dialog.studio-dialog::backdrop { background: var(--scrim); backdrop-filter: blur
   flex: 1 1 0;
   min-height: 180px;
   max-height: 46%;
+  display: flex;
+  flex-direction: column;
   border-radius: var(--radius-lg);
   border: 1px solid var(--stage-line);
   background: var(--video);
   overflow: hidden;
   box-shadow: var(--shadow-sm);
 }
-.rd-video-frame video { display: block; width: 100%; height: 100%; object-fit: contain; }
+.rd-video-frame video { display: block; width: 100%; flex: 1 1 0; min-height: 0; object-fit: contain; }
+.video-tools {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 5px 10px;
+  border-top: 1px solid var(--stage-line);
+  background: var(--stage-raise);
+}
+.video-tools-label { margin-right: auto; font-size: 11px; color: var(--stage-muted); font-weight: 600; }
+.speed-pill {
+  padding: 3px 9px;
+  border: 1px solid var(--stage-line);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--stage-muted);
+  font: 650 11px var(--font-mono);
+  transition: background var(--dur-fast), color var(--dur-fast), border-color var(--dur-fast);
+}
+.speed-pill:hover { color: var(--stage-text); background: var(--stage-hover); }
+.speed-pill[aria-pressed='true'] { background: var(--live); border-color: var(--live); color: var(--live-ink); }
 .rd-timeline-panel {
   flex: 1 1 0;
   min-height: 240px;
@@ -906,6 +1041,7 @@ dialog.studio-dialog::backdrop { background: var(--scrim); backdrop-filter: blur
 .chart { position: relative; flex: 1; min-height: 165px; width: 100%; border-radius: var(--radius-sm); overflow: hidden; }
 .chart canvas { display: block; width: 100% !important; height: 100% !important; }
 .scrub { padding: 4px 10px; border-radius: var(--radius-sm); background: var(--muted); }
+.timeline-foot { display: flex; flex-direction: column; gap: 5px; }
 .sample-description {
   font-size: 12px;
   line-height: 1.45;
@@ -915,6 +1051,23 @@ dialog.studio-dialog::backdrop { background: var(--scrim); backdrop-filter: blur
   border-radius: 0 var(--radius-xs) var(--radius-xs) 0;
   background: var(--background);
   white-space: normal;
+}
+.shortcut-hint {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--muted-foreground);
+}
+.shortcut-hint kbd {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--border);
+  background: var(--muted);
+  color: var(--foreground);
+  font: 600 10.5px var(--font-mono);
 }
 
 /* 우측 3탭 인스펙터 패널 */
@@ -932,6 +1085,20 @@ dialog.studio-dialog::backdrop { background: var(--scrim); backdrop-filter: blur
 .report-inspector > .tabs > [role='tabpanel'] { flex: 1; min-height: 0; overflow-y: auto; padding-right: 2px; }
 .inspector-hint { font-size: 12px; color: var(--muted-foreground); margin-bottom: 10px; }
 
+.moment-filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.filter-chip {
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--background);
+  color: var(--muted-foreground);
+  font-size: 11px;
+  font-weight: 650;
+  transition: background var(--dur-fast), color var(--dur-fast), border-color var(--dur-fast);
+}
+.filter-chip:hover { color: var(--foreground); background: var(--muted); }
+.filter-chip[aria-pressed='true'] { background: var(--accent); border-color: var(--primary); color: var(--accent-foreground); }
+
 .rd-moment-list { display: flex; flex-direction: column; gap: 6px; }
 .moment-chip {
   display: flex;
@@ -948,13 +1115,13 @@ dialog.studio-dialog::backdrop { background: var(--scrim); backdrop-filter: blur
   font-size: 13px;
   transition: border-color var(--dur-fast), background var(--dur-fast);
 }
-.moment-chip:hover { border-color: var(--primary); background: var(--accent); }
+.moment-chip:hover, .moment-chip[data-selected='true'] { border-color: var(--primary); background: var(--accent); }
 .moment-number { font: 11px var(--font-mono); color: var(--muted-foreground); }
 .moment-chip b { font: 800 12px var(--font-mono); color: var(--primary); }
 .moment-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .moment-dur { font: 11px var(--font-mono); color: var(--muted-foreground); }
 
-#memo { gap: 10px; }
+.memo-stack { display: flex; flex-direction: column; gap: 12px; }
 .rd-note-input { display: flex; align-items: center; gap: 8px; }
 .rd-note-input .input { min-width: 0; flex: 1; }
 .markers { margin: 4px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
@@ -988,6 +1155,9 @@ dialog.studio-dialog::backdrop { background: var(--scrim); backdrop-filter: blur
 .stat-label, .stat-sub { font-size: 11px; color: var(--muted-foreground); }
 .stat-value { font-size: 18px; font-weight: 800; }
 .saved-note { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; color: var(--muted-foreground); margin-top: 6px; }
+.compare-table-wrap { margin: 10px 0; border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; }
+.compare-table-wrap .num-cell { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.compare-table-wrap .curr-cell { font-weight: 700; color: var(--primary); }
 .comparison video { width: 100%; border-radius: var(--radius-sm); margin: 8px 0; background: var(--video); }
 .empty { display: flex; flex-direction: column; justify-content: center; align-items: center; min-height: 120px; padding: 18px; text-align: center; gap: 6px; }
 .empty h3 { font-size: 14px; font-weight: 700; }
@@ -1247,6 +1417,10 @@ dialog.studio-dialog::backdrop { background: var(--scrim); backdrop-filter: blur
   .kpi-pill { min-width: 0; }
   .kpi-pill small { white-space: normal; max-width: none; }
   .sample-description { white-space: normal; }
+  .shortcut-hint { display: none; }
+  .lens-prompt { max-width: calc(100% - 24px); top: 54px; }
+  .session-switcher { max-width: 100%; width: 100% !important; }
+  .filter-chip, .speed-pill { min-height: 36px; padding: 6px 11px; }
   #debug { left: 8px; }
 }
 
@@ -1278,8 +1452,8 @@ dialog.studio-dialog::backdrop { background: var(--scrim); backdrop-filter: blur
     -webkit-print-color-adjust: exact !important;
   }
   body { height: auto; overflow: visible; background: #ffffff; color: #153831; font-size: 11px; line-height: 1.45; }
-  #app-top, .skip-link, #debug, .action-menu, .rd-video-frame, .scrub, .timeline-clock,
-  .sample-description, .inspector-hint, .rd-note-input, #note-state, .inspector-details,
+  #app-top, .skip-link, #debug, .action-menu, .rd-video-frame, .video-tools, .session-switcher, .moment-filters, .scrub, .timeline-clock,
+  .sample-description, .shortcut-hint, .studio-toast, .memo-sep, .inspector-hint, .rd-note-input, #note-state, .inspector-details,
   .screen:not(.active), label[for='marker-note'], label[for='reflection'] { display: none !important; }
   #main-content { margin: 0; padding: 0; height: auto; }
   .studio-screen, .report-workspace, .report-stage-col, .report-inspector {

@@ -25,12 +25,12 @@ async function createLandmarker(delegate) {
  *   - quality.reason: null | 'no-face' | 'stale'(영상 정지) | 'no-video' | 'detect-error'
  * 실패하면 'denied' | 'nodevice' | 'busy' | 'error' | 'model' 로 reject
  */
-export async function initGaze() {
+export async function initGaze({ deviceId } = {}) {
   let stream;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({
-      video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' },
-    });
+    const video = { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' };
+    if (deviceId) video.deviceId = { ideal: deviceId };
+    stream = await navigator.mediaDevices.getUserMedia({ video });
   } catch (err) {
     const r = mediaErrorReason(err);
     throw r;

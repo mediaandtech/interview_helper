@@ -1,11 +1,11 @@
 import { reportView } from './views.js';
 // 스스로 분석: 로컬 재생, 관찰값, 사용자가 남긴 메모. 자동 평가 없음.
-import { buildReview, nearestSample } from '../analysis/review.js';
+import { buildReview, nearestSample, parseImportedReview } from '../analysis/review.js';
 import { GAZE_REASON_TEXT } from '../analysis/gaze-logic.js';
 import { formatClock } from '../util/time.js';
 import { escapeHtml as esc } from '../util/html.js';
 import { createReportChart } from './report-sketch.js';
-import { button, statGrid, bindTabs, emptyState } from './components.js';
+import { button, dataTable, bindTabs, emptyState, confirmDialog, showToast } from './components.js';
 
 let app, root, chart, current, printHandlers, menuCloseHandler, keyHandler;
 const n = (v, suffix = '', digits = 0) => v == null ? '측정 없음' : `${v.toFixed(digits)}${suffix}`;
@@ -17,15 +17,16 @@ function release(session) {
   if (session) { session.url = null; session.media.blob = null; }
 }
 
-function stats(r) {
-  return statGrid([
-    { label: '정면 범위 안', value: n(r.frontalPct, '%'), sub: `유효 측정 ${r.faceCoverageSec.toFixed(1)}초 기준` },
-    { label: '속도 추정 평균', value: n(r.avgRate), sub: `음절/분 · 측정 ${r.rateCoverageSec.toFixed(1)}초` },
-    { label: '기준 대비 음량', value: n(r.avgDeltaDb, ' dB', 1), sub: `발화 추정 ${r.speakingSec.toFixed(1)}초 기준` },
-    { label: '음량 변화 폭', value: n(r.volumeStdDb, ' dB', 1), sub: '발화 중 음량이 달라진 폭(표준편차)' },
-    { label: '음높이 변화량', value: n(r.pitchSt, ' 반음', 1), sub: '발화 중 검출한 음높이의 분산 정도' },
-    { label: '모니터링 시간', value: formatClock(r.durationSec), sub: `표본 기록 ${r.sampledSec.toFixed(1)}초` },
-  ]);
+function compareTable(prevR, currR) {
+  const rows = [
+    ['정면 범위 안', n(prevR.frontalPct, '%'), n(currR.frontalPct, '%')],
+    ['말하기 속도 (평균)', n(prevR.avgRate, ' 음절/분'), n(currR.avgRate, ' 음절/분')],
+    ['기준 대비 음량', n(prevR.avgDeltaDb, ' dB', 1), n(currR.avgDeltaDb, ' dB', 1)],
+    ['음량 변화 폭', n(prevR.volumeStdDb, ' dB', 1), n(currR.volumeStdDb, ' dB', 1)],
+    ['음높이 변화', n(prevR.pitchSt, ' 반음', 1), n(currR.pitchSt, ' 반음', 1)],
+    ['모니터링 시간', formatClock(prevR.durationSec), formatClock(currR.durationSec)],
+  ].map(([label, prevVal, currVal]) => `<tr><td>${esc(label)}</td><td class="num-cell">${esc(prevVal)}</td><td class="num-cell curr-cell">${esc(currVal)}</td></tr>`);
+  return dataTable({ columns: ['관찰 항목', '이전 기록', '현재 기록'], rowsHtml: rows });
 }
 
 function player(session, id) {
@@ -33,7 +34,7 @@ function player(session, id) {
     : emptyState({ title: '녹화가 없어요', text: session.media.message || '녹화 파일이 없습니다.' });
 }
 
-function template(session) { return reportView(session); }
+function template(session, allSessions) { return reportView(session, allSessions); }
 
 /** 상단 바: 다시 하기 · 더보기 메뉴 (중복된 이전 비교 버튼 제거 — 우측 비교 탭 사용) */
 function topActions(session) {
@@ -43,13 +44,15 @@ function topActions(session) {
       <div class="menu-popover" role="menu">
         <button type="button" class="menu-item" role="menuitem" id="download-media"${session.url ? '' : ' disabled'}>녹화 다운로드</button>
         <button type="button" class="menu-item" role="menuitem" id="delete-media"${session.url ? '' : ' disabled'}>녹화 삭제</button>
-        <button type="button" class="menu-item" role="menuitem" id="download-notes">측정값 · 메모 JSON</button>
+        <button type="button" class="menu-item" role="menuitem" id="download-notes">측정값 · 메모 JSON 저장</button>
+        <button type="button" class="menu-item" role="menuitem" id="import-notes">JSON 리포트 불러오기</button>
         <button type="button" class="menu-item" role="menuitem" id="print">인쇄 / PDF</button>
         <div class="menu-sep" role="separator"></div>
         <button type="button" class="menu-item" role="menuitem" id="setup">새 연습 설정</button>
         <button type="button" class="menu-item" role="menuitem" id="clear-history" data-variant="destructive">기록 · 메모 모두 삭제</button>
       </div>
-    </details>`;
+    </details>
+    <input type="file" id="report-import-file" accept="application/json,.json" hidden>`;
 }
 
 function download(blob, filename) {
@@ -93,16 +96,25 @@ function markers() {
     del.onclick = () => { current.markers.splice(index,1); markers(); };
     li.append(jump,del); $('markers').append(li);
   });
+  chart?.setMarkers?.(current.markers);
 }
 
 export function enter(appRef, payload = {}) {
   app = appRef; root = document.getElementById('screen-report');
   app.reviewSessions ??= [];
-  if (payload.samples) {
+  if (payload.importedSession) {
+    if (app.lastReview?.demo) release(app.lastReview);
+    current = payload.importedSession;
+    app.reviewSessions.push(current);
+    while (app.reviewSessions.length > 5) release(app.reviewSessions.shift());
+    app.lastReview = current;
+    showToast('저장된 리포트 JSON을 불러왔습니다.');
+  } else if (payload.samples) {
     if (app.lastReview?.demo) release(app.lastReview);
     current = {
       id: crypto.randomUUID(), date: new Date().toLocaleString('ko-KR'), settings: structuredClone(app.settings),
-      samples: payload.samples, demo: !!payload.demo, testMode: !!payload.testMode, media: payload.media ?? { blob:null, message:'녹화하지 않은 기록입니다.' }, reflection:'', markers:[],
+      samples: payload.samples, demo: !!payload.demo, testMode: !!payload.testMode, media: payload.media ?? { blob:null, message:'녹화하지 않은 기록입니다.' }, reflection:'',
+      markers: (payload.markers ?? []).map((m) => ({ t: Number(m.t) || 0, text: String(m.text || '') })),
     };
     current.url = current.media.blob ? URL.createObjectURL(current.media.blob) : null;
     current.review = buildReview(current.samples,current.settings,payload.durationSec);
@@ -113,7 +125,7 @@ export function enter(appRef, payload = {}) {
     app.lastReview = current;
   } else current = app.lastReview;
   if (!current) { app.go('setup'); return; }
-  root.innerHTML = template(current);
+  root.innerHTML = template(current, current.demo ? [] : app.reviewSessions);
   bindTabs(root);
   const top = document.getElementById('topbar-right');
   top.innerHTML = topActions(current);
@@ -158,25 +170,97 @@ export function enter(appRef, payload = {}) {
   const addMarker = () => {
     const input = $('marker-note');
     if (!input.value.trim()) { input.focus(); return; }
-    current.markers.push({ t: Number($('review-time').value), text: input.value.trim() });
+    const at = Number($('review-time').value);
+    current.markers.push({ t: at, text: input.value.trim() });
     current.markers.sort((a,b)=>a.t-b.t); input.value=''; markers();
+    showToast(`${formatClock(at)} 시점에 메모를 추가했습니다.`);
   };
   $('add-marker').onclick = addMarker;
   $('marker-note').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addMarker(); } });
   $('review-time').addEventListener('input', e => seek(Number(e.target.value)));
   $('answer-player')?.addEventListener('timeupdate', e => { if (!root?.contains(e.target)) return; const t = e.target.currentTime; $('review-time').value=t; describe(t); chart?.setPlayhead?.(t); });
-  root.querySelectorAll('[data-seek]').forEach(b => b.onclick = () => seek(Number(b.dataset.seek)));
-  top.querySelector('#download-media').onclick = () => { menu.open = false; download(current.media.blob, `answer-${current.id}.${current.media.blob.type.includes('mp4') ? 'mp4' : 'webm'}`); };
-  top.querySelector('#delete-media').onclick = () => {
+
+  // 최근 5개 세션 전환기
+  $('session-switcher')?.addEventListener('change', (e) => {
+    const target = app.reviewSessions.find((s) => s.id === e.target.value);
+    if (target && target !== current) {
+      app.lastReview = target;
+      app.go('report');
+    }
+  });
+
+  // 재생 속도 버튼 (0.75× ~ 1.5×)
+  root.querySelectorAll('[data-playback-rate]').forEach((btn) => {
+    btn.onclick = () => {
+      const rate = Number(btn.dataset.playbackRate);
+      const video = $('answer-player');
+      if (video && Number.isFinite(rate)) video.playbackRate = rate;
+      root.querySelectorAll('[data-playback-rate]').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+    };
+  });
+
+  // 주목 구간 카테고리 필터
+  root.querySelectorAll('[data-filter-cat]').forEach((btn) => {
+    btn.onclick = () => {
+      const cat = btn.dataset.filterCat;
+      root.querySelectorAll('[data-filter-cat]').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+      root.querySelectorAll('.moment-chip').forEach((chip) => {
+        chip.hidden = cat !== 'all' && chip.dataset.cat !== cat;
+      });
+    };
+  });
+
+  // 주목 구간 클릭 시 시점 이동 + 타임라인 구간 하이라이트
+  root.querySelectorAll('[data-seek]').forEach((b) => {
+    b.onclick = () => {
+      const start = Number(b.dataset.seek);
+      const end = Number(b.dataset.end);
+      root.querySelectorAll('.moment-chip[data-selected]').forEach((c) => delete c.dataset.selected);
+      b.dataset.selected = 'true';
+      if (Number.isFinite(end)) chart?.setHighlight?.({ start, end });
+      seek(start);
+    };
+  });
+
+  // JSON 리포트 다시 불러오기
+  const reportImportFile = top.querySelector('#report-import-file');
+  top.querySelector('#import-notes')?.addEventListener('click', () => {
     menu.open = false;
+    reportImportFile?.click();
+  });
+  reportImportFile?.addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const text = await file.text().catch(() => null);
+    const parsed = parseImportedReview(text);
+    if (!parsed.ok) { showToast(parsed.error, 3200); return; }
+    app.go('report', { importedSession: parsed.session });
+  });
+  top.querySelector('#download-media').onclick = () => {
+    menu.open = false;
+    download(current.media.blob, `answer-${current.id}.${current.media.blob.type.includes('mp4') ? 'mp4' : 'webm'}`);
+    showToast('녹화 파일 다운로드를 시작했습니다.');
+  };
+  top.querySelector('#delete-media').onclick = async () => {
+    menu.open = false;
+    const ok = await confirmDialog({
+      title: '녹화 파일을 삭제할까요?',
+      message: '현재 기록의 영상·음성만 삭제됩니다. 측정값과 메모는 그대로 유지됩니다.',
+      confirmLabel: '녹화 삭제',
+      variant: 'destructive',
+    });
+    if (!ok || !root) return;
     const session = current;
     stopPlayers(); release(session); session.media.message = '사용자가 녹화 파일을 삭제했습니다.';
+    showToast('녹화 파일을 삭제했습니다.');
     app.go('report');
   };
   top.querySelector('#download-notes').onclick = () => {
     menu.open = false;
     const { id,date,settings,samples,review,reflection,markers,demo } = current;
     download(new Blob([JSON.stringify({id,date,settings,samples,review,reflection,markers,demo},null,2)], {type:'application/json'}), `review-${id}.json`);
+    showToast('측정값 · 메모 JSON을 저장했습니다.');
   };
   top.querySelector('#retry').onclick = () => { app.settings = structuredClone(current.settings); app.go('setup', { step: 2 }); };
   top.querySelector('#setup').onclick = () => { menu.open = false; app.go('setup'); };
@@ -187,12 +271,21 @@ export function enter(appRef, payload = {}) {
     if (img && !img.complete) { try { await img.decode(); } catch { /* fallback to canvas */ } }
     window.print();
   };
-  top.querySelector('#clear-history').onclick = () => {
+  top.querySelector('#clear-history').onclick = async () => {
     menu.open = false;
+    const ok = await confirmDialog({
+      title: '보관한 기록과 메모를 모두 삭제할까요?',
+      message: '현재 탭에 보관된 모든 기록, 녹화 파일, 메모가 즉시 삭제되며 되돌릴 수 없습니다.',
+      confirmLabel: '모두 삭제',
+      variant: 'destructive',
+    });
+    if (!ok || !root) return;
     stopPlayers();
     for (const session of new Set([...app.reviewSessions,current])) release(session);
     app.reviewSessions=[]; app.lastReview=null;
-    current=null; app.go('setup');
+    current=null;
+    showToast('보관한 기록과 메모를 모두 삭제했습니다.');
+    app.go('setup');
   };
   const previous = current.demo || !current.settings.question ? [] : app.reviewSessions.filter(x => x !== current && x.settings.question === current.settings.question);
   previous.slice().reverse().forEach(session => {
@@ -206,7 +299,7 @@ export function enter(appRef, payload = {}) {
     const session = previous.find(x=>x.id===e.target.value);
     $('comparison-content').innerHTML = session ? `<p>${esc(session.date)} · 설정 ${formatClock(session.settings.durationSec)} · 속도 참고 ${session.settings.rateMin}~${session.settings.rateMax}</p>
       <p class="hint">${session.settings.calib?.kind==='precise'?'정밀 보정':'기본 보정'} · ${session.settings.eyeMethod==='iris'?'홍채 방식(실험)':'기본 눈 방향 방식'}. 장치·보정 기준은 연습마다 달라질 수 있습니다. 수치 차이의 의미는 직접 판단하세요.</p>
-      <div class="stats">${stats(session.review)}</div>${player(session,'previous-player')}
+      <div class="compare-table-wrap">${compareTable(session.review, current.review)}</div>${player(session,'previous-player')}
       <h3>이전 기록 메모</h3><p class="saved-note">${esc(session.reflection || '남긴 메모 없음')}</p>
       <ul>${session.markers.map(m=>`<li>${formatClock(m.t)} · ${esc(m.text)}</li>`).join('')}</ul>` : '';
     $('previous-player')?.addEventListener('play', () => root?.querySelector('#answer-player')?.pause());

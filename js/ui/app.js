@@ -48,5 +48,14 @@ export function debugLine(obj) {
     .join('\n');
 }
 
+window.addEventListener('beforeunload', (e) => {
+  const hasRealSessions = (app.reviewSessions?.length ?? 0) > 0;
+  const hasUnsavedDemoNote = !!app.lastReview && (!!app.lastReview.reflection?.trim() || (app.lastReview.markers?.length ?? 0) > 0);
+  if (app.current === 'practice' || hasRealSessions || hasUnsavedDemoNote) {
+    e.preventDefault();
+    e.returnValue = '';
+  }
+});
+
 window.app = app; // 콘솔 디버깅용
 app.go(new URLSearchParams(location.search).has('gazetest') ? 'gazetest' : 'setup');

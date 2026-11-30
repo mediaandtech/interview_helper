@@ -10,8 +10,9 @@ import { frameFeature, computeBasicCalibration, calibrationCompatible } from '..
 import { predictScreenGaze } from '../analysis/gaze-screen-model.js';
 import { saveGazeProfile, loadGazeProfile, clearGazeProfile, realignCalibration } from '../analysis/gaze-profile.js';
 import { showPreciseCalibration } from './precise-calibration.js';
+import { parseImportedReview } from '../analysis/review.js';
 import { debugLine } from './app.js';
-import { button, iconButton, bindTabs, bindDialogs } from './components.js';
+import { button, iconButton, icon, bindTabs, bindDialogs, confirmDialog, showToast } from './components.js';
 
 const MSG = {
   denied: '주소창 왼쪽 자물쇠 아이콘에서 카메라/마이크를 허용한 뒤 다시 시도해 주세요.',
@@ -42,16 +43,17 @@ const sleepFrames = (ms, onFrame) => new Promise((resolve) => {
 
 function template() { return setupView(state); }
 
-/** 상단 바 오른쪽: 테스트 모드 토글(단일 통합) · 로컬 안내 아이콘 */
+/** 상단 바 오른쪽: 세부 기준(단일 통합) · 테스트 모드 토글 · 로컬 안내 아이콘 */
 function topActions() {
   const on = !!app?.testMode;
-  return `${button({
-    label: on ? '테스트 모드 ON' : '테스트 모드',
-    id: 'test-mode-toggle',
-    variant: 'outline',
-    size: 'sm',
-    attrs: `aria-pressed="${on}" data-active="${on}" title="카메라·마이크 없이 준비→개인화→모니터링→리포트 전체 흐름을 테스트합니다"`,
-  })}
+  return `<button type="button" class="btn" id="open-settings" data-open-settings data-variant="ghost" data-size="sm">${icon('settings', 'sm')}<span>세부 기준</span></button>
+    ${button({
+      label: on ? '테스트 모드 ON' : '테스트 모드',
+      id: 'test-mode-toggle',
+      variant: 'outline',
+      size: 'sm',
+      attrs: `aria-pressed="${on}" data-active="${on}" title="카메라·마이크 없이 준비→개인화→모니터링→리포트 전체 흐름을 테스트합니다"`,
+    })}
     ${iconButton({ iconName: 'info', label: '로컬 처리 및 보관 안내', id: 'open-privacy', size: 'md' })}`;
 }
 
@@ -63,8 +65,8 @@ function readForm() {
     return Number.isFinite(v) ? v : fallback;
   };
   const p = PRESETS[state.presetKey] ?? PRESETS.interview;
-  const m = num('#dur-m', 2), s = num('#dur-s', 0);
-  const durationSec = Math.min(30 * 60, Math.max(60, m * 60 + s));
+  const m = num('#dur-m', 2);
+  const durationSec = Math.min(30 * 60, Math.max(60, m * 60));
   let rateMin = num('#rate-min', p.rateMin), rateMax = num('#rate-max', p.rateMax);
   if (rateMin > rateMax) [rateMin, rateMax] = [rateMax, rateMin];
   const gazeLimits = { yawDeg: Math.min(90, Math.max(1, num('#gaze-yaw', GAZE.yawDeg))), pitchDeg: Math.min(90, Math.max(1, num('#gaze-pitch', GAZE.pitchDeg))) };
@@ -73,6 +75,7 @@ function readForm() {
     presetKey: state.presetKey, durationSec, rateMin, rateMax, gazeLimits,
     eyeMethod: root.querySelector('#eye-method').value,
     question: root.querySelector('#question').value.trim(),
+    promptNotes: (root.querySelector('#prompt-notes')?.value ?? '').trim(),
     recordAnswer: root.querySelector('#record-answer').checked,
     focusMode: root.querySelector('#focus-mode').checked,
   };
@@ -179,16 +182,57 @@ function syncTestModeUi() {
   if (foot1) foot1.classList.toggle('wizard-foot-end', !on);
   const quick2 = root?.querySelector('#test-quick-start-2');
   if (quick2) quick2.hidden = !on || state.running || isReady();
-  const testRunBtn = root?.querySelector('#calib-test-run');
-  if (testRunBtn) testRunBtn.hidden = on || state.running || isReady();
   const calibBtn = root?.querySelector('#calib-run');
   if (calibBtn && !state.running && !state.tried) {
     calibBtn.textContent = on ? '가상 카메라 · 마이크 확인' : '카메라 · 마이크 확인';
   }
 }
 
+function updateMicMeter(db) {
+  const box = root?.querySelector('#mic-meter');
+  const fill = root?.querySelector('#mic-meter-fill');
+  if (!box || !fill) return;
+  const active = !!app.sensors.audio && db != null && Number.isFinite(db);
+  box.hidden = !active;
+  if (!active) return;
+  // -60 dBFS ~ -12 dBFS 범위를 4% ~ 100%로 정규화
+  const pct = Math.max(4, Math.min(100, Math.round(((db + 60) / 48) * 100)));
+  fill.style.width = `${pct}%`;
+}
+
+async function refreshDeviceList() {
+  if (!root || app?.testMode || !navigator.mediaDevices?.enumerateDevices) return;
+  try {
+    const list = await navigator.mediaDevices.enumerateDevices();
+    if (!root) return;
+    const cams = list.filter((d) => d.kind === 'videoinput');
+    const mics = list.filter((d) => d.kind === 'audioinput');
+    const fillSelect = (selId, wrapId, items, currentId, fallbackLabel) => {
+      const sel = root.querySelector(`#${selId}`);
+      const wrap = root.querySelector(`#${wrapId}`);
+      if (!sel || !wrap) return false;
+      if (items.length < 2) { wrap.hidden = true; return false; }
+      sel.replaceChildren();
+      items.forEach((d, idx) => {
+        const opt = document.createElement('option');
+        opt.value = d.deviceId;
+        opt.textContent = d.label || `${fallbackLabel} ${idx + 1}`;
+        sel.append(opt);
+      });
+      if (currentId && items.some((d) => d.deviceId === currentId)) sel.value = currentId;
+      wrap.hidden = false;
+      return true;
+    };
+    const hasCam = fillSelect('select-cam', 'wrap-select-cam', cams, state.camDeviceId, '카메라');
+    const hasMic = fillSelect('select-mic', 'wrap-select-mic', mics, state.micDeviceId, '마이크');
+    const box = root.querySelector('#device-selects');
+    if (box) box.hidden = !(hasCam || hasMic);
+  } catch { /* enumerateDevices blocked or unavailable */ }
+}
+
 function updateStart() {
   const btn = root.querySelector('#start');
+  const start2Btn = root.querySelector('#start-from-step2');
   const calibBtn = root.querySelector('#calib-run');
   const next2Btn = root.querySelector('#step-next-2');
   const overlay = root.querySelector('#calib-overlay');
@@ -201,6 +245,7 @@ function updateStart() {
   const ready = isReady();
   btn.disabled = !ready;
   root.querySelector('#setup-preview').dataset.ready = String(!!gaze);
+  if (!audio) updateMicMeter(null);
 
   const camPrefix = gaze?.testMode ? '가상 카메라' : '카메라';
   const micPrefix = audio?.testMode ? '가상 마이크' : '마이크';
@@ -219,6 +264,7 @@ function updateStart() {
     overlay.dataset.phase = state.running ? 'running' : !tried ? 'idle' : ready ? 'done' : 'issue';
   }
   if (next2Btn) next2Btn.hidden = !ready;
+  if (start2Btn) start2Btn.hidden = !ready;
   if (ready) calibBtn.setAttribute('data-variant', 'outline');
   else calibBtn.removeAttribute('data-variant');
 
@@ -237,9 +283,16 @@ function updateStart() {
         : '준비가 끝났습니다. 시작하면 3초 후 측정을 시작합니다.';
 
   syncTestModeUi();
-  if (!tried) { btn.textContent = '모니터링 시작'; syncProfileUi(); return; }
+  if (!tried) {
+    btn.textContent = '모니터링 시작';
+    if (start2Btn) start2Btn.textContent = '모니터링 시작';
+    syncProfileUi();
+    return;
+  }
   const missing = [!gaze && '카메라', !audio && '마이크'].filter(Boolean);
-  btn.textContent = missing.length ? `${missing.join('·')} 없이 모니터링 시작` : app?.testMode ? '테스트 모드로 모니터링 시작' : '모니터링 시작';
+  const startLabel = missing.length ? `${missing.join('·')} 없이 모니터링 시작` : app?.testMode ? '테스트 모드로 모니터링 시작' : '모니터링 시작';
+  btn.textContent = startLabel;
+  if (start2Btn) start2Btn.textContent = startLabel;
   syncProfileUi();
 }
 
@@ -279,8 +332,8 @@ async function openSensors(token) {
     return sensor;
   };
   const [a, g] = await Promise.allSettled([
-    acquire(app.sensors.audio, startAudio),
-    acquire(app.sensors.gaze, initGaze),
+    acquire(app.sensors.audio, () => startAudio({ deviceId: state.micDeviceId })),
+    acquire(app.sensors.gaze, () => initGaze({ deviceId: state.camDeviceId })),
   ]);
   for (const r of [a, g]) if (r.status === 'fulfilled') openingSensors.delete(r.value);
   if (token !== generation) {
@@ -289,6 +342,7 @@ async function openSensors(token) {
   }
   app.sensors.audio = a.status === 'fulfilled' ? a.value : null;
   app.sensors.gaze = g.status === 'fulfilled' ? g.value : null;
+  refreshDeviceList();
   return { audioErr: a.status === 'rejected' ? a.reason : null, gazeErr: g.status === 'rejected' ? g.reason : null };
 }
 
@@ -316,7 +370,7 @@ async function runCalibration() {
       setProgress(f * 0.33);
       const d = gaze.detect(now);
       state.landmarks = d.landmarks;
-      if (audio) { const db = audio.read(null).db; if (db != null) noise.push(db); }
+      if (audio) { const db = audio.read(null).db; if (db != null) { noise.push(db); updateMicMeter(db); } }
       const feature = frameFeature(d); if (!feature.issue) features.push(feature);
     });
     if (token !== generation) return;
@@ -347,6 +401,7 @@ async function runCalibration() {
       setProgress(0.33 + f * 0.67);
       if (gaze) state.landmarks = gaze.detect(now).landmarks;
       const r = audio.read(null);
+      updateMicMeter(r.db);
       debugLine({ db: r.db, speaking: String(r.speaking), hz: r.hz ?? 0 });
       frames.push({ db: r.db, hz: r.hz });
     });
@@ -433,10 +488,18 @@ export function enter(appRef, payload = {}) {
   root = document.getElementById('screen-setup');
   const storedProfile = loadGazeProfile();
   const initialStep = payload?.step === 2 ? 2 : 1;
+  const recentQuestions = [...new Set([
+    ...(app.reviewSessions ?? []).map((s) => s.settings?.question?.trim()).filter(Boolean),
+    ...(app.settings?.question?.trim() ? [app.settings.question.trim()] : []),
+  ])];
   state = {
     wizardStep: initialStep,
     presetKey: app.settings?.presetKey ?? 'interview',
     durationSec: app.settings?.durationSec ?? 120,
+    camDeviceId: app.settings?.camDeviceId ?? '',
+    micDeviceId: app.settings?.micDeviceId ?? '',
+    promptNotes: app.settings?.promptNotes ?? '',
+    recentQuestions,
     calib: { yaw0: null, pitch0: 0, eye0: null, baseDb: null, baseHz: null },
     tried: false, running: false, landmarks: null,
     savedPrecise: app.settings?.calib?.kind === 'precise'
@@ -448,11 +511,12 @@ export function enter(appRef, payload = {}) {
   bindTabs(root);
   bindDialogs(root);
 
-  root.querySelectorAll('[data-open-settings]').forEach((b) => {
+  const topRight = document.getElementById('topbar-right');
+  [...root.querySelectorAll('[data-open-settings]'), ...topRight.querySelectorAll('[data-open-settings]')].forEach((b) => {
     b.onclick = () => root.querySelector('#setup-settings-modal').showModal();
   });
-  document.getElementById('topbar-right').querySelector('#open-privacy').onclick = () => root.querySelector('#privacy-modal').showModal();
-  document.getElementById('topbar-right').querySelector('#test-mode-toggle').addEventListener('click', () => {
+  topRight.querySelector('#open-privacy').onclick = () => root.querySelector('#privacy-modal').showModal();
+  topRight.querySelector('#test-mode-toggle').addEventListener('click', () => {
     app.testMode = !app.testMode;
     if (state.running) {
       generation++;
@@ -473,31 +537,37 @@ export function enter(appRef, payload = {}) {
   });
   root.querySelector('#test-quick-start')?.addEventListener('click', startQuickTest);
   root.querySelector('#test-quick-start-2')?.addEventListener('click', startQuickTest);
-  root.querySelector('#calib-test-run')?.addEventListener('click', () => {
-    if (state.running) return;
-    app.testMode = true;
-    syncTestModeUi();
-    runCalibration();
-  });
 
   const saveCheck = root.querySelector('#save-profile');
   if (saveCheck) {
     saveCheck.checked = !!storedProfile;
     saveCheck.addEventListener('change', () => {
       if (saveCheck.checked) {
-        if (state.calib.kind === 'precise') saveGazeProfile(state.calib);
+        if (state.calib.kind === 'precise') {
+          saveGazeProfile(state.calib);
+          showToast('개인화 프로필을 이 브라우저에 저장했습니다.');
+        }
       } else {
         clearGazeProfile();
+        showToast('저장된 개인화 프로필을 해제했습니다.');
       }
       syncProfileUi();
     });
   }
   const clearProfileBtn = root.querySelector('#clear-profile');
   if (clearProfileBtn) {
-    clearProfileBtn.onclick = () => {
+    clearProfileBtn.onclick = async () => {
+      const ok = await confirmDialog({
+        title: '저장된 시선 프로필을 삭제할까요?',
+        message: '브라우저에 저장된 10지점 개인화 프로필이 삭제됩니다.',
+        confirmLabel: '프로필 삭제',
+        variant: 'destructive',
+      });
+      if (!ok || !root) return;
       clearGazeProfile();
       if (saveCheck) saveCheck.checked = false;
       root.querySelector('#precise-status').textContent = '브라우저에 저장된 개인화 프로필을 삭제했습니다.';
+      showToast('개인화 프로필을 삭제했습니다.');
       syncProfileUi();
     };
   }
@@ -515,6 +585,20 @@ export function enter(appRef, payload = {}) {
     updateStart();
   };
   root.querySelector('#question').value = app.settings?.question ?? '';
+  const promptEl = root.querySelector('#prompt-notes');
+  if (promptEl) promptEl.value = app.settings?.promptNotes ?? '';
+  const setupImportBtn = root.querySelector('#import-json-setup');
+  const setupImportFile = root.querySelector('#setup-import-file');
+  setupImportBtn?.addEventListener('click', () => setupImportFile?.click());
+  setupImportFile?.addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const text = await file.text().catch(() => null);
+    const parsed = parseImportedReview(text);
+    if (!parsed.ok) { showToast(parsed.error, 3200); return; }
+    app.go('report', { importedSession: parsed.session });
+  });
   root.querySelector('#record-answer').checked = app.settings?.recordAnswer ?? false;
   root.querySelector('#focus-mode').checked = app.settings?.focusMode ?? false;
   root.querySelector('#gaze-yaw').value = app.settings?.gazeLimits?.yawDeg ?? GAZE.yawDeg;
@@ -553,11 +637,14 @@ export function enter(appRef, payload = {}) {
 
   if (app.demo && !app.demoAutoStarted) { app.demoAutoStarted = true; startQuickTest(); return; }
 
-  root.querySelector('#start').addEventListener('click', () => {
+  const startMonitoring = () => {
+    if (!isReady()) return;
     const c = state.calib;
     const form = readForm();
     app.settings = {
       ...form,
+      camDeviceId: state.camDeviceId,
+      micDeviceId: state.micDeviceId,
       calib: {
         ...c, gazeLimits: form.gazeLimits, eyeMethod: form.eyeMethod,
         baseDb: app.sensors.audio ? c.baseDb : null, baseHz: c.baseHz,
@@ -565,18 +652,46 @@ export function enter(appRef, payload = {}) {
       },
     };
     app.go('practice');
-  });
+  };
+  root.querySelector('#start').addEventListener('click', startMonitoring);
+  root.querySelector('#start-from-step2')?.addEventListener('click', startMonitoring);
+
+  const onDeviceChange = (kind, deviceId) => {
+    if (state.running) return;
+    if (kind === 'cam') {
+      state.camDeviceId = deviceId;
+      app.sensors.gaze?.stop?.();
+      app.sensors.gaze = null;
+      state.calib.yaw0 = null;
+    } else {
+      state.micDeviceId = deviceId;
+      app.sensors.audio?.stop?.();
+      app.sensors.audio = null;
+      state.calib.baseDb = null;
+    }
+    state.tried = false;
+    state.landmarks = null;
+    updateStart();
+    runCalibration();
+  };
+  root.querySelector('#select-cam')?.addEventListener('change', (e) => onDeviceChange('cam', e.target.value));
+  root.querySelector('#select-mic')?.addEventListener('change', (e) => onDeviceChange('mic', e.target.value));
+  refreshDeviceList();
 
   setWizardStep(initialStep);
   updateStart();
 
   sketch = createWebcamSketch(root.querySelector('#setup-preview'), () => {
     const g = app.sensors.gaze;
-    if (g && !state.running) {
-      const d = g.detect(performance.now());
-      state.landmarks = d.landmarks;
-      if (state.wizardStep === 3 && state.calib.screenModel?.usable) {
-        updateMiniVerify(d.face ? predictScreenGaze(d.face, state.calib) : null);
+    const a = app.sensors.audio;
+    if (!state.running) {
+      if (a && state.wizardStep === 2) updateMicMeter(a.read(null).db);
+      if (g) {
+        const d = g.detect(performance.now());
+        state.landmarks = d.landmarks;
+        if (state.wizardStep === 3 && state.calib.screenModel?.usable) {
+          updateMiniVerify(d.face ? predictScreenGaze(d.face, state.calib) : null);
+        }
       }
     }
     return {

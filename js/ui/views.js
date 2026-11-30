@@ -1,6 +1,7 @@
 // 네 화면의 표현 계층 — 불필요·중복 UI 제거 + 3단계 스텝별 준비 흐름
 import { formatClock } from '../util/time.js';
 import { escapeHtml as esc } from '../util/html.js';
+import { intervalCategory } from '../analysis/review.js';
 import {
   button, card, field, switchField, segmented, checklist,
   metricCard, tabs, emptyState, modal, icon,
@@ -83,16 +84,21 @@ export function setupView(state) {
               <h1 class="text-balance">면접 연습 준비</h1>
               <p class="hint">질문과 목표 시간만 정하고 바로 카메라·마이크를 확인합니다.</p>
             </div>
-            <button type="button" class="btn" data-open-settings data-variant="ghost" data-size="sm">${icon('settings', 'sm')}<span>세부 기준</span></button>
+            ${button({ label: 'JSON 열기', id: 'import-json-setup', variant: 'ghost', size: 'sm', attrs: 'title="내려받은 리포트 JSON 파일을 다시 열어 봅니다"' })}
+            <input type="file" id="setup-import-file" accept="application/json,.json" hidden>
           </div>
         </div>
-        <div class="flex flex-col gap-3.5">
+        <div class="flex flex-col gap-3">
           ${field({
             label: '면접 질문 (선택)',
             forId: 'question',
-            controlHtml: '<input class="input" id="question" type="text" maxlength="1000" placeholder="예: 지원 동기를 말씀해 주세요">',
+            controlHtml: `<input class="input" id="question" type="text" maxlength="1000" list="recent-questions" placeholder="예: 지원 동기를 말씀해 주세요"><datalist id="recent-questions">${(state.recentQuestions ?? []).map((q) => `<option value="${esc(q)}"></option>`).join('')}</datalist>`,
             hint: '같은 질문으로 다시 연습하면 리포트에서 이전 답변과 나란히 비교할 수 있어요.',
           })}
+          <details class="prompt-details" id="prompt-details"${state.promptNotes ? ' open' : ''}>
+            <summary>렌즈 아래 키워드 메모 (선택)</summary>
+            <textarea class="textarea prompt-textarea" id="prompt-notes" rows="2" maxlength="500" placeholder="답변 중 카메라 렌즈 아래 작게 띄울 핵심 키워드 (예: 결론 → 경험 → 수치)"></textarea>
+          </details>
           ${field({
             label: '목표 답변 시간',
             controlHtml: `<div class="flex flex-wrap items-center gap-2.5"><div class="flex-1 min-w-[200px]">${durationChips}</div><label class="number-pair shrink-0"><input class="input num" id="dur-m" type="number" min="1" max="30" aria-label="목표 시간 분"><span>분</span></label></div>`,
@@ -136,27 +142,27 @@ export function setupView(state) {
           <div class="device-chips">
             ${deviceChip({ id: 'chip-cam', iconName: 'camera', label: '카메라' })}
             ${deviceChip({ id: 'chip-mic', iconName: 'mic', label: '마이크' })}
+            <div class="mic-meter" id="mic-meter" aria-label="마이크 입력 크기" hidden><span class="mic-meter-fill" id="mic-meter-fill"></span></div>
           </div>
           <div class="device-bar-actions">
             ${button({ label: '← 설정', id: 'step-back-2', variant: 'ghost', size: 'sm' })}
-            ${button({ label: '테스트 모드로 확인', id: 'calib-test-run', variant: 'outline', size: 'sm' })}
             ${button({ label: '바로 모니터링 체험', id: 'test-quick-start-2', variant: 'ghost', size: 'sm', attrs: 'hidden' })}
             ${button({ label: '카메라 · 마이크 확인', id: 'calib-run' })}
-            ${button({ label: '다음: 시선 개인화 →', id: 'step-next-2', attrs: 'hidden' })}
+            ${button({ label: '시선 개인화 (선택)', id: 'step-next-2', variant: 'outline', size: 'sm', attrs: 'hidden' })}
+            ${button({ label: '모니터링 시작', id: 'start-from-step2', attrs: 'hidden' })}
           </div>
+        </div>
+        <div class="device-selects" id="device-selects" hidden>
+          <label class="device-select-item" id="wrap-select-cam" hidden><span>카메라</span><select class="select device-select" id="select-cam" aria-label="카메라 장치 선택"></select></label>
+          <label class="device-select-item" id="wrap-select-mic" hidden><span>마이크</span><select class="select device-select" id="select-mic" aria-label="마이크 장치 선택"></select></label>
         </div>
       </section>
 
       <!-- 3단계: 시선 개인화 & 시작 (선택적 개인화 + 실시간 미니맵 + 단일 시작 CTA) -->
       <section class="wizard-card wizard-step-3" data-panel="3" aria-label="3단계: 시선 개인화 및 시작" hidden>
         <div class="wizard-head">
-          <div class="wizard-head-row">
-            <div>
-              <h1>시선 개인화 및 시작</h1>
-              <p class="hint" id="precise-status" role="status">기본 정면 기준이 준비되었습니다. 10지점 보정으로 화면 영역까지 정확히 인식할 수 있습니다.</p>
-            </div>
-            <button type="button" class="btn" id="open-settings" data-open-settings data-variant="ghost" data-size="sm">${icon('settings', 'sm')}<span>세부 기준</span></button>
-          </div>
+          <h1>시선 개인화 및 시작</h1>
+          <p class="hint" id="precise-status" role="status">기본 정면 기준이 준비되었습니다. 10지점 보정으로 화면 영역까지 정확히 인식할 수 있습니다.</p>
         </div>
 
         <div class="personalize-box">
@@ -215,6 +221,7 @@ export function practiceView(settings) {
           </div>
         </div>
         <div class="countdown" id="countdown"></div>
+        ${settings.promptNotes ? `<div class="lens-prompt" id="lens-prompt"><span class="lens-prompt-text">${esc(settings.promptNotes)}</span><button type="button" class="lens-prompt-toggle" id="toggle-prompt" aria-label="키워드 메모 숨기기">숨김</button></div>` : ''}
         <div class="angles" id="angles" hidden></div>
         <div class="demo-badge" id="demo-badge" hidden>DEMO<small id="demo-scene"></small></div>
         <p class="focus-note">집중 모드 · 측정은 계속 기록 중입니다</p>
@@ -273,11 +280,11 @@ export function practiceView(settings) {
 
 function videoPlayer(session) {
   return session.url
-    ? `<div class="rd-video-frame"><video id="answer-player" controls playsinline preload="metadata" src="${esc(session.url)}" aria-label="현재 연습 녹화 재생"></video></div>`
+    ? `<div class="rd-video-frame"><video id="answer-player" controls playsinline preload="metadata" src="${esc(session.url)}" aria-label="현재 연습 녹화 재생"></video><div class="video-tools" role="group" aria-label="재생 속도"><span class="video-tools-label">재생 속도</span>${[0.75, 1, 1.25, 1.5].map((rate) => `<button type="button" class="speed-pill" data-playback-rate="${rate}" aria-pressed="${rate === 1}">${rate}×</button>`).join('')}</div></div>`
     : '';
 }
 
-export function reportView(session) {
+export function reportView(session, allSessions = []) {
   const r = session.review;
   const kpis = [
     { label: '정면 범위 안', value: valueText(r.frontalPct, '%'), sub: `유효 시선 ${r.faceCoverageSec.toFixed(1)}초` },
@@ -291,39 +298,44 @@ export function reportView(session) {
     ? `<div class="zone-breakdown"><div class="zone-breakdown-head"><b>화면 영역별 응시 분포</b><span>개인화 모델 기준</span></div>${r.gazeZones.slice(0, 6).map((z) => `<div class="zone-row"><span class="zone-name">${esc(z.label)}</span><div class="zone-bar-track"><span class="zone-bar-fill" style="width:${Math.min(100, Math.round(z.pct))}%"></span></div><span class="zone-val">${z.pct.toFixed(0)}% · ${z.sec.toFixed(1)}초</span></div>`).join('')}</div>`
     : '';
 
+  const counts = { gaze: 0, rate: 0, volume: 0 };
+  for (const it of r.intervals) counts[intervalCategory(it.label)]++;
+  const filterDefs = [
+    { key: 'all', label: `전체 (${r.intervals.length})` },
+    ...(counts.gaze ? [{ key: 'gaze', label: `시선 (${counts.gaze})` }] : []),
+    ...(counts.rate ? [{ key: 'rate', label: `속도 (${counts.rate})` }] : []),
+    ...(counts.volume ? [{ key: 'volume', label: `음량 (${counts.volume})` }] : []),
+  ];
+  const filterHtml = r.intervals.length && filterDefs.length > 2
+    ? `<div class="moment-filters" role="group" aria-label="주목 구간 필터">${filterDefs.map((f, i) => `<button type="button" class="filter-chip" data-filter-cat="${f.key}" aria-pressed="${i === 0}">${f.label}</button>`).join('')}</div>`
+    : '';
+
   const momentsHtml = r.intervals.length
-    ? `<div class="rd-moment-list">${r.intervals.map((i, idx) => `<button type="button" class="moment-chip" data-seek="${i.start}"><span class="moment-number">${String(idx + 1).padStart(2, '0')}</span><b>${formatClock(i.start)}</b><span class="moment-label">${esc(i.label)}</span><span class="moment-dur">${i.dur.toFixed(1)}초</span></button>`).join('')}</div>`
+    ? `${filterHtml}<div class="rd-moment-list">${r.intervals.map((i, idx) => `<button type="button" class="moment-chip" data-seek="${i.start}" data-end="${i.end}" data-cat="${intervalCategory(i.label)}"><span class="moment-number">${String(idx + 1).padStart(2, '0')}</span><b>${formatClock(i.start)}</b><span class="moment-label">${esc(i.label)}</span><span class="moment-dur">${i.dur.toFixed(1)}초</span></button>`).join('')}</div>`
     : emptyState({ title: '표시할 구간이 없습니다.', text: '참고 범위 밖 구간이 없거나 측정 표본이 부족합니다.' });
 
-  const memoHtml = tabs({
-    id: 'memo',
-    selected: 'here',
-    items: [
-      {
-        id: 'here',
-        label: '현재 위치',
-        html: `<div class="flex flex-col gap-2.5 print-memo-markers">
-          <h3 class="print-section-title">시점별 메모</h3>
-          <label class="label" for="marker-note">선택한 시점에 메모 남기기</label>
-          <div class="rd-note-input">
-            <input class="input" type="text" id="marker-note" maxlength="500" placeholder="예: 이 부분에서 말이 빨라짐">
-            ${button({ label: '추가', id: 'add-marker', size: 'sm' })}
-          </div>
-          <ul id="markers" class="markers"></ul>
-        </div>`,
-      },
-      {
-        id: 'all',
-        label: '전체 메모',
-        html: `<div class="flex flex-col gap-2.5 print-memo-all">
-          <h3 class="print-section-title">전체 회고 메모</h3>
-          <label class="label" for="reflection">잘한 점과 다음에 바꿔볼 점</label>
-          <textarea class="textarea" id="reflection" rows="7" maxlength="10000" placeholder="녹화와 타임라인을 보며 스스로 느낀 점을 기록하세요.">${esc(session.reflection)}</textarea>
-          <p class="hint" id="note-state" role="status">메모는 현재 탭에만 유지됩니다.</p>
-        </div>`,
-      },
-    ],
-  });
+  const sessionSwitcherHtml = allSessions.length > 1
+    ? `<select class="select session-switcher" id="session-switcher" aria-label="보관한 기록 전환">${allSessions.slice().reverse().map((s) => `<option value="${esc(s.id)}"${s.id === session.id ? ' selected' : ''}>${esc(s.settings.question || '제목 없는 연습')} · ${esc(s.date)}</option>`).join('')}</select>`
+    : '';
+
+  const memoHtml = `<div class="memo-stack" id="memo">
+    <div class="flex flex-col gap-2 print-memo-markers">
+      <h3 class="print-section-title">시점별 메모</h3>
+      <label class="label" for="marker-note">현재 시점에 메모 남기기</label>
+      <div class="rd-note-input">
+        <input class="input" type="text" id="marker-note" maxlength="500" placeholder="예: 이 부분에서 말이 빨라짐">
+        ${button({ label: '추가', id: 'add-marker', size: 'sm' })}
+      </div>
+      <ul id="markers" class="markers"></ul>
+    </div>
+    <div class="h-px bg-border memo-sep"></div>
+    <div class="flex flex-col gap-2 print-memo-all">
+      <h3 class="print-section-title">전체 회고 메모</h3>
+      <label class="label" for="reflection">전체 회고 · 잘한 점과 바꿔볼 점</label>
+      <textarea class="textarea" id="reflection" rows="5" maxlength="10000" placeholder="녹화와 타임라인을 보며 스스로 느낀 점을 기록하세요.">${esc(session.reflection)}</textarea>
+      <p class="hint" id="note-state" role="status">메모는 현재 탭에만 유지됩니다.</p>
+    </div>
+  </div>`;
 
   const compareHtml = `<div class="flex flex-col gap-2.5">
     ${card({
@@ -354,10 +366,13 @@ export function reportView(session) {
     <section class="report-strip" aria-label="세션 요약">
       <div class="report-strip-meta">
         <div class="strip-title-row">
-          <span class="soft-tag">${session.testMode || session.demo ? 'TEST' : 'SESSION'}</span>
+          <span class="soft-tag">${session.imported ? 'IMPORTED' : session.testMode || session.demo ? 'TEST' : 'SESSION'}</span>
           <h1>${esc(session.settings.question || '제목 없는 연습')}</h1>
         </div>
-        <p class="strip-date">${esc(session.date)} · 총 ${formatClock(r.durationSec)}</p>
+        <div class="strip-sub-row">
+          <p class="strip-date">${esc(session.date)} · 총 ${formatClock(r.durationSec)}</p>
+          ${sessionSwitcherHtml}
+        </div>
       </div>
       <div class="report-kpi-row">
         ${kpis.map((k) => kpiPill(k)).join('')}
@@ -382,7 +397,10 @@ export function reportView(session) {
             <label class="sr-only" for="review-time">확인할 위치</label>
             <input id="review-time" class="input" type="range" min="0" max="${r.durationSec}" step="0.1" value="0">
           </div>
-          <p class="sample-description" id="sample-description"></p>
+          <div class="timeline-foot">
+            <p class="sample-description" id="sample-description"></p>
+            <p class="shortcut-hint" aria-label="키보드 단축키"><kbd>Space</kbd> 재생 · <kbd>←</kbd><kbd>→</kbd> 1초 · <kbd>Shift</kbd>+<kbd>←</kbd><kbd>→</kbd> 5초</p>
+          </div>
         </div>
       </section>
 

@@ -207,6 +207,56 @@ export function modal({ id, title, bodyHtml, footerHtml = '' }) {
   </dialog>`;
 }
 
+/** 파괴적 동작 전 사용자 확인 모달 (네이티브 <dialog>, Esc·배경 클릭 시 취소) */
+export function confirmDialog({ title, message, confirmLabel = '확인', cancelLabel = '취소', variant = 'destructive' }) {
+  return new Promise((resolve) => {
+    const id = `confirm-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const wrap = document.createElement('div');
+    wrap.innerHTML = modal({
+      id,
+      title,
+      bodyHtml: `<p class="confirm-message">${esc(message)}</p>`,
+      footerHtml: `${button({ label: cancelLabel, variant: 'outline', size: 'sm', attrs: 'data-confirm-cancel' })}${button({ label: confirmLabel, variant, size: 'sm', attrs: 'data-confirm-ok' })}`,
+    });
+    const dialog = wrap.firstElementChild;
+    let settled = false;
+    const finish = (ok) => {
+      if (settled) return;
+      settled = true;
+      if (dialog.open) dialog.close();
+      dialog.remove();
+      resolve(ok);
+    };
+    dialog.addEventListener('click', (e) => {
+      if (e.target === dialog || e.target.closest('[data-close-dialog], [data-confirm-cancel]')) finish(false);
+      else if (e.target.closest('[data-confirm-ok]')) finish(true);
+    });
+    dialog.addEventListener('cancel', (e) => { e.preventDefault(); finish(false); });
+    document.body.append(dialog);
+    dialog.showModal();
+    dialog.querySelector('[data-confirm-cancel]')?.focus();
+  });
+}
+
+let toastTimer = null;
+/** 비침해적 완료/안내 토스트 (aria-live="polite") */
+export function showToast(message, durationMs = 2600) {
+  if (typeof document === 'undefined') return;
+  let el = document.getElementById('studio-toast');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'studio-toast';
+    el.className = 'studio-toast';
+    el.setAttribute('role', 'status');
+    el.setAttribute('aria-live', 'polite');
+    document.body.append(el);
+  }
+  el.textContent = message;
+  el.dataset.open = 'true';
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.dataset.open = 'false'; }, durationMs);
+}
+
 /** 모달 닫기(닫기 버튼·백드롭 클릭) 연결 */
 export function bindDialogs(root) {
   for (const dialog of root.querySelectorAll('dialog.studio-dialog')) {

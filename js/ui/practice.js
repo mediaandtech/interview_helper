@@ -18,7 +18,7 @@ import { escapeHtml } from '../util/html.js';
 import { demoScene } from '../sensors/demo.js';
 import { createWebcamSketch } from './webcam-sketch.js';
 import { createSparkline } from './sparkline-sketch.js';
-import { createGauge, createProgress, metricCard, badge, button } from './components.js';
+import { createGauge, createProgress, metricCard, badge, button, showToast } from './components.js';
 import { debugLine } from './app.js';
 
 const DIR_WORD = { left: '왼쪽', right: '오른쪽', up: '위쪽', down: '아래쪽', front: '정면', none: '—' };
@@ -30,9 +30,11 @@ let app, root, raf, s, keyHandler;
 
 function template(settings) { return practiceView(settings); }
 
-/** 하단 컨트롤 독: 측정값 토글 · (데모) 실제 카메라 · 끝내기 */
+/** 하단 컨트롤 독: 시점 표시 · 측정값 토글 · 다시 시작 · (데모) 실제 카메라 · 끝내기 */
 function topActions(settings, demo) {
-  return `${button({ label: settings.focusMode ? '측정값 보기' : '측정값 숨기기', id: 'toggle-metrics', variant: 'outline' })}
+  return `${button({ label: '시점 표시 (M)', id: 'mark-moment', variant: 'outline', attrs: 'title="말하는 중 다시 볼 시점을 조용히 표시합니다 (단축키 M)"' })}
+    ${button({ label: settings.focusMode ? '측정값 보기' : '측정값 숨기기', id: 'toggle-metrics', variant: 'outline' })}
+    ${button({ label: '다시 시작', id: 'restart-answer', variant: 'ghost', attrs: 'title="보정 상태를 유지한 채 처음부터 다시 시작합니다"' })}
     ${demo ? button({ label: '실제 카메라로 전환', id: 'real-camera', variant: 'ghost' }) : ''}
     ${button({ label: '모니터링 끝내기 (Esc)', id: 'end-answer', variant: 'destructive' })}`;
 }
@@ -61,6 +63,7 @@ function newState(settings) {
     hzHist: [],          // 최근 10초 { t, hz }
     speakHist: [],       // 최근 10초 { t, speaking }
     volHist: [],         // 최근 1초 말한 샘플의 기준 대비 dB
+    liveMarkers: [],     // 모니터링 중 사용자가 표시한 시점
     recording: null,
     sketches: [],
     ui: {},
@@ -198,10 +201,14 @@ function renderGaze() {
     };
     part($('part-head'), '고개', v.head.ok || v.faceMissing, v.head.dir);
     part($('part-eye'), '눈', v.eye.ok || v.faceMissing, v.eye.dir);
-    const detail=$('gaze-quality');
-    const source={both:'양쪽 눈',L:'왼쪽 눈만',R:'오른쪽 눈만',avg:'눈 평균',none:'사용 가능한 눈 없음'}[g.eye?.source]??'';
-    const distNote=g.irisDist!=null?` · 눈 이동 ${g.irisDist.toFixed(2)}`:'';
-    detail.textContent=`${source}${g.eye?.method==='iris'?' · 홍채 방식(실험)':''}${distNote}${s.recalib?' · 카메라와의 거리가 달라졌습니다. 다음 모니터링 전 재보정하세요.':''}`;
+    const detail = $('gaze-quality');
+    const source = { L: '왼쪽 눈만 사용 중', R: '오른쪽 눈만 사용 중', none: '사용 가능한 눈 없음' }[g.eye?.source] ?? (app.debug ? ({ both: '양쪽 눈', avg: '눈 평균' }[g.eye?.source] ?? '') : '');
+    const methodNote = g.eye?.method === 'iris' ? '홍채 방식(실험)' : '';
+    const distNote = app.debug && g.irisDist != null ? `눈 이동 ${g.irisDist.toFixed(2)}` : '';
+    const recalibNote = s.recalib ? '카메라와의 거리가 달라졌습니다. 다음 모니터링 전 재보정하세요.' : '';
+    const parts = [source, methodNote, distNote, recalibNote].filter(Boolean);
+    detail.textContent = parts.join(' · ');
+    detail.hidden = !parts.length;
     const mapBox = $('mini-gaze-map');
     if (mapBox && !mapBox.hidden) {
       const sc = g.screen ?? v.screen;
@@ -218,7 +225,7 @@ function renderGaze() {
         dot.hidden = false;
         dot.style.left = `${Math.max(4, Math.min(96, sc.x * 100))}%`;
         dot.style.top = `${Math.max(4, Math.min(96, sc.y * 100))}%`;
-        setText(zoneEl, `${sc.zoneLabel} · 이동 ${sc.irisDist.toFixed(2)}`);
+        setText(zoneEl, app.debug ? `${sc.zoneLabel} · 이동 ${sc.irisDist.toFixed(2)}` : sc.zoneLabel);
       } else {
         lensEl.dataset.active = 'false';
         dot.hidden = true;
@@ -277,7 +284,7 @@ async function finish() {
   for (const sensor of Object.values(app.sensors)) sensor?.stop?.();
   app.sensors = { audio: null, gaze: null };
   if(session.gazeFrames.length) session.recorder.push({t:total,frontal:session.gazeOut.frontal,gazeFrames:session.gazeFrames.splice(0)});
-  app.go('report', { samples: session.recorder.samples(), durationSec: total, media, demo, testMode: isTest });
+  app.go('report', { samples: session.recorder.samples(), durationSec: total, media, demo, testMode: isTest, markers: session.liveMarkers });
 }
 
 export function enter(appRef) {
@@ -299,6 +306,14 @@ export function enter(appRef) {
   };
   toggle.addEventListener('click', toggleMetrics);
   $('close-metrics')?.addEventListener('click', toggleMetrics);
+  const promptToggle = $('toggle-prompt');
+  promptToggle?.addEventListener('click', () => {
+    const box = $('lens-prompt');
+    if (!box) return;
+    const collapsed = box.classList.toggle('is-collapsed');
+    promptToggle.textContent = collapsed ? '메모 보기' : '숨김';
+    promptToggle.setAttribute('aria-label', collapsed ? '키워드 메모 보기' : '키워드 메모 숨기기');
+  });
 
   // 테스트·가상 센서는 연습 시작(카운트다운 끝) 시각에 맞춰 시나리오를 처음부터
   for (const sensor of [app.sensors.audio, app.sensors.gaze]) if (sensor?.demo) sensor.reset(s.countdownEnd);
@@ -314,6 +329,27 @@ export function enter(appRef) {
     lo: AUDIO.okRangeDb[0], hi: AUDIO.okRangeDb[1], left: '작음', right: '큼' });
   s.ui.time = createProgress($('pb-time'));
 
+  const markBtn = top.querySelector('#mark-moment');
+  const markMoment = () => {
+    if (!s || s.phase !== 'live') {
+      showToast('카운트다운이 끝난 뒤 시점을 표시할 수 있습니다.', 1800);
+      return;
+    }
+    const at = Math.max(0, t());
+    s.liveMarkers.push({ t: at, text: '답변 중 표시한 시점' });
+    if (markBtn) markBtn.textContent = `시점 표시 (${s.liveMarkers.length})`;
+    showToast(`${formatClock(at)} 시점을 표시했습니다.`, 1800);
+  };
+  markBtn?.addEventListener('click', markMoment);
+
+  top.querySelector('#restart-answer')?.addEventListener('click', () => {
+    if (!s || s.phase === 'done') return;
+    const keepFocus = root.querySelector('.practice')?.classList.contains('focus-mode') ?? false;
+    app.settings = { ...app.settings, focusMode: keepFocus };
+    app.go('practice');
+    showToast('처음부터 다시 시작합니다.', 1800);
+  });
+
   top.querySelector('#end-answer').addEventListener('click', finish);
   // 데모 중에는 실제 카메라로 바로 넘어갈 수 있게
   top.querySelector('#real-camera')?.addEventListener('click', () => {
@@ -325,8 +361,21 @@ export function enter(appRef) {
     app.go('setup');
   });
 
+  let escArmedUntil = 0;
   keyHandler = (e) => {
-    if (e.key === 'Escape') { e.preventDefault(); finish(); }
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      const now = performance.now();
+      if (s?.phase === 'live' && now > escArmedUntil) {
+        escArmedUntil = now + 3000;
+        showToast('한 번 더 Esc를 누르면 모니터링을 끝냅니다.', 3000);
+        return;
+      }
+      finish();
+    } else if ((e.key === 'm' || e.key === 'M') && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      e.preventDefault();
+      markMoment();
+    }
   };
   window.addEventListener('keydown', keyHandler);
 

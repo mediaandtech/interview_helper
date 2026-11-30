@@ -58,3 +58,71 @@ export function buildReview(samples, settings, elapsed) {
     speakingSec:seconds(spoken),
   };
 }
+
+/** 주목 구간 라벨을 필터 카테고리(gaze | rate | volume)로 분류합니다. */
+export function intervalCategory(label) {
+  const s = String(label ?? '');
+  if (s.includes('속도')) return 'rate';
+  if (s.includes('음량')) return 'volume';
+  return 'gaze';
+}
+
+/**
+ * 내려받은 측정값·메모 JSON 문자열을 검증하고 리포트 세션 객체로 복원합니다.
+ * 외부 전송 없이 로컬에서만 파싱하며, review 요약은 samples로부터 안전하게 재계산합니다.
+ */
+export function parseImportedReview(rawText) {
+  let data;
+  try {
+    data = typeof rawText === 'string' ? JSON.parse(rawText) : rawText;
+  } catch {
+    return { ok: false, error: '올바른 JSON 형식이 아닙니다.' };
+  }
+  if (!data || typeof data !== 'object' || !Array.isArray(data.samples) || !data.settings || typeof data.settings !== 'object') {
+    return { ok: false, error: '인터뷰 스튜디오 리포트 JSON 구조(samples, settings)가 아닙니다.' };
+  }
+  const samples = data.samples
+    .filter((s) => s && typeof s === 'object' && Number.isFinite(Number(s.t)))
+    .map((s) => ({ ...s, t: Number(s.t) }))
+    .sort((a, b) => a.t - b.t);
+  const rawSet = data.settings;
+  const settings = {
+    presetKey: String(rawSet.presetKey || 'interview'),
+    durationSec: Number.isFinite(Number(rawSet.durationSec)) ? Number(rawSet.durationSec) : 120,
+    rateMin: Number.isFinite(Number(rawSet.rateMin)) ? Number(rawSet.rateMin) : 260,
+    rateMax: Number.isFinite(Number(rawSet.rateMax)) ? Number(rawSet.rateMax) : 320,
+    gazeLimits: {
+      yawDeg: Number.isFinite(Number(rawSet.gazeLimits?.yawDeg)) ? Number(rawSet.gazeLimits.yawDeg) : 15,
+      pitchDeg: Number.isFinite(Number(rawSet.gazeLimits?.pitchDeg)) ? Number(rawSet.gazeLimits.pitchDeg) : 12,
+    },
+    eyeMethod: rawSet.eyeMethod === 'iris' ? 'iris' : 'blendshape',
+    question: String(rawSet.question ?? '').slice(0, 1000),
+    promptNotes: String(rawSet.promptNotes ?? '').slice(0, 500),
+    recordAnswer: !!rawSet.recordAnswer,
+    focusMode: !!rawSet.focusMode,
+    calib: rawSet.calib && typeof rawSet.calib === 'object' ? rawSet.calib : {},
+  };
+  const elapsed = Number.isFinite(Number(data.review?.durationSec)) ? Number(data.review.durationSec) : undefined;
+  const review = buildReview(samples, settings, elapsed);
+  const markers = Array.isArray(data.markers)
+    ? data.markers
+      .filter((m) => m && Number.isFinite(Number(m.t)) && typeof m.text === 'string' && m.text.trim())
+      .map((m) => ({ t: Math.max(0, Math.min(review.durationSec, Number(m.t))), text: m.text.trim().slice(0, 500) }))
+      .sort((a, b) => a.t - b.t)
+    : [];
+  const session = {
+    id: typeof data.id === 'string' && data.id.trim() ? data.id.trim() : `import-${Date.now()}`,
+    date: typeof data.date === 'string' && data.date.trim() ? data.date.trim() : new Date().toLocaleString('ko-KR'),
+    settings,
+    samples,
+    review,
+    demo: false,
+    testMode: !!data.testMode,
+    imported: true,
+    media: { blob: null, message: 'JSON 파일에서 불러온 기록입니다(녹화 영상 미포함).' },
+    url: null,
+    reflection: typeof data.reflection === 'string' ? data.reflection.slice(0, 10000) : '',
+    markers,
+  };
+  return { ok: true, session };
+}

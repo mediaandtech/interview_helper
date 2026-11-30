@@ -44,6 +44,8 @@ export function createReportChart(parentEl, samples, report, settings, onSeek = 
   const ranges = report.intervals.map((e) => ({ a: e.start, b: e.start + e.dur, text: e.label }));
 
   let playheadSec = 0;
+  let markersList = [];
+  let highlightRange = null;
   let resizeObserver = null;
 
   const instance = new p5((p) => {
@@ -161,6 +163,30 @@ export function createReportChart(parentEl, samples, report, settings, onSeek = 
     p.draw = () => {
       if (staticImg) p.image(staticImg, 0, 0, p.width, p.height);
 
+      // 선택한 주목 구간 하이라이트
+      if (highlightRange) {
+        const hx1 = X(highlightRange.start);
+        const hx2 = Math.max(hx1 + 3, X(highlightRange.end));
+        p.noStroke();
+        p.fill('rgba(18, 113, 91, 0.14)');
+        p.rect(hx1, TOP, hx2 - hx1, p.height - TOP - BOTTOM);
+      }
+
+      // 사용자 시점 메모 핀
+      if (markersList.length) {
+        for (const m of markersList) {
+          const mx = X(m.t);
+          p.stroke(THEME.accent); p.strokeWeight(1);
+          p.drawingContext.setLineDash([2, 3]);
+          p.line(mx, TOP + 6, mx, p.height - BOTTOM);
+          p.drawingContext.setLineDash([]);
+          p.noStroke(); p.fill(THEME.accent);
+          p.circle(mx, TOP + 2, 7);
+          p.fill(THEME.card);
+          p.circle(mx, TOP + 2, 2.5);
+        }
+      }
+
       // 현재 재생 위치 헤드
       const px = X(playheadSec);
       p.stroke(THEME.accent); p.strokeWeight(1.8);
@@ -185,6 +211,8 @@ export function createReportChart(parentEl, samples, report, settings, onSeek = 
       ];
       const hit = ranges.find((r) => t >= r.a && t <= r.b);
       if (hit) lines.push(hit.text);
+      const pin = markersList.find((m) => Math.abs(X(m.t) - p.mouseX) <= 8);
+      if (pin) lines.push(`메모: ${pin.text}`);
 
       p.textSize(12); p.textAlign(p.LEFT, p.TOP);
       const w = Math.min(p.width - 20, Math.max(...lines.map((l) => p.textWidth(l))) + 18);
@@ -195,7 +223,7 @@ export function createReportChart(parentEl, samples, report, settings, onSeek = 
       p.stroke(THEME.border); p.strokeWeight(1); p.noFill(); p.rect(x, y, w, h, 8);
       p.noStroke();
       lines.forEach((l, i) => {
-        p.fill(i === 2 ? THEME.tooltipSub : THEME.card);
+        p.fill(i >= 2 ? THEME.tooltipSub : THEME.card);
         p.text(l, x + 9, y + 6 + i * 17, w - 18);
       });
     };
@@ -203,6 +231,8 @@ export function createReportChart(parentEl, samples, report, settings, onSeek = 
 
   const origRemove = instance.remove.bind(instance);
   instance.setPlayhead = (t) => { playheadSec = Number.isFinite(t) ? t : 0; };
+  instance.setMarkers = (list) => { markersList = Array.isArray(list) ? list : []; };
+  instance.setHighlight = (range) => { highlightRange = range && Number.isFinite(range.start) && Number.isFinite(range.end) ? range : null; };
   /** 흰 종이(A4 인쇄/PDF)용 고해상도 라이트 테마 정적 그래프 이미지를 생성합니다. */
   instance.renderPrintDataUrl = () => {
     const W = 920, H = 250, dpr = 2;

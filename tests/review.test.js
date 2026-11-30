@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildReview, nearestSample, observedSegments } from '../js/analysis/review.js';
+import { buildReview, nearestSample, observedSegments, intervalCategory, parseImportedReview } from '../js/analysis/review.js';
 import { analyzeGaze } from '../js/analysis/gaze-logic.js';
 import { escapeHtml } from '../js/util/html.js';
 const settings = { rateMin:260, rateMax:320 };
@@ -54,4 +54,30 @@ test('volume spread is weighted std of spoken deltaDb', () => {
 test('volume spread is null without speech', () => {
   const r=buildReview([{t:0,speaking:false,deltaDb:-5},{t:.1,speaking:false,deltaDb:4}],settings,.2);
   assert.equal(r.volumeStdDb,null);
+});
+test('intervalCategory classifies gaze, rate, and volume labels', () => {
+  assert.equal(intervalCategory('정면 참고 범위 밖'), 'gaze');
+  assert.equal(intervalCategory('얼굴 검출 안 됨'), 'gaze');
+  assert.equal(intervalCategory('속도 참고 범위 위'), 'rate');
+  assert.equal(intervalCategory('기준 대비 음량 낮음'), 'volume');
+});
+test('parseImportedReview validates and restores exported review JSON', () => {
+  assert.equal(parseImportedReview('not-json').ok, false);
+  assert.equal(parseImportedReview('{}').ok, false);
+  const exported = JSON.stringify({
+    id: 'abc-1',
+    date: '2026-11-30',
+    settings: { question: '지원 동기', durationSec: 90, rateMin: 250, rateMax: 310 },
+    samples: [{ t: 0, frontal: true, rate: 280, speaking: true, deltaDb: 1 }, { t: 0.5, frontal: false, rate: 340, speaking: true, deltaDb: 2 }],
+    review: { durationSec: 2 },
+    reflection: '다음엔 천천히',
+    markers: [{ t: 0.5, text: '여기 확인' }],
+  });
+  const res = parseImportedReview(exported);
+  assert.equal(res.ok, true);
+  assert.equal(res.session.settings.question, '지원 동기');
+  assert.equal(res.session.reflection, '다음엔 천천히');
+  assert.equal(res.session.markers.length, 1);
+  assert.equal(res.session.review.durationSec, 2);
+  assert.equal(res.session.imported, true);
 });
