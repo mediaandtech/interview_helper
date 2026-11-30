@@ -1,5 +1,4 @@
 // 네 화면의 표현 계층 — 불필요·중복 UI 제거 + 3단계 스텝별 준비 흐름
-import { PRESETS } from '../config.js';
 import { formatClock } from '../util/time.js';
 import { escapeHtml as esc } from '../util/html.js';
 import {
@@ -11,10 +10,16 @@ import {
 const valueText = (value, unit = '', digits = 0) => (value == null ? '측정 없음' : `${value.toFixed(digits)}${unit}`);
 
 export function setupView(state) {
-  const presets = segmented({
-    name: 'preset',
-    value: state.presetKey,
-    options: Object.entries(PRESETS).map(([value, p]) => ({ value, label: p.label })),
+  const durMin = Math.round((state.durationSec ?? 120) / 60);
+  const durationChips = segmented({
+    name: 'duration-preset',
+    value: ['1', '2', '3', '5'].includes(String(durMin)) ? String(durMin) : '',
+    options: [
+      { value: '1', label: '1분' },
+      { value: '2', label: '2분' },
+      { value: '3', label: '3분' },
+      { value: '5', label: '5분' },
+    ],
   });
 
   const settingsModal = modal({
@@ -24,18 +29,25 @@ export function setupView(state) {
       ${field({
         label: '말하기 속도 참고 범위 (음절/분)',
         controlHtml: '<div class="number-pair"><input class="input num" id="rate-min" type="number" step="10" aria-label="속도 최소"><span>–</span><input class="input num" id="rate-max" type="number" step="10" aria-label="속도 최대"></div>',
-        hint: '음량 변화 기반 추정치이며 평가 기준이 아닙니다.',
+        hint: '화상 면접 기본값은 260–320 음절/분이며 평가 기준이 아닙니다.',
       })}
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        ${field({ label: '고개 좌우 허용 (±도)', forId: 'gaze-yaw', controlHtml: '<input class="input num" id="gaze-yaw" type="number" min="1" max="90">' })}
-        ${field({ label: '고개 위아래 허용 (±도)', forId: 'gaze-pitch', controlHtml: '<input class="input num" id="gaze-pitch" type="number" min="1" max="90">' })}
+      <div class="h-px bg-border"></div>
+      <div class="flex flex-col gap-3">
+        <div>
+          <span class="label">고급 · 실험 측정 기준</span>
+          <p class="hint">일반 면접 연습에서는 기본값 그대로 사용하셔도 됩니다.</p>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          ${field({ label: '고개 좌우 허용 (±도)', forId: 'gaze-yaw', controlHtml: '<input class="input num" id="gaze-yaw" type="number" min="1" max="90">' })}
+          ${field({ label: '고개 위아래 허용 (±도)', forId: 'gaze-pitch', controlHtml: '<input class="input num" id="gaze-pitch" type="number" min="1" max="90">' })}
+        </div>
+        ${field({
+          label: '눈 방향 계산 방식 (실험)',
+          forId: 'eye-method',
+          controlHtml: '<select class="select" id="eye-method"><option value="blendshape">기본 눈 방향 신호</option><option value="iris">홍채 방식 · 실험</option></select>',
+          hint: '10지점 시선 개인화 보정 시에는 방식과 무관하게 화면 영역 매핑이 동작합니다.',
+        })}
       </div>
-      ${field({
-        label: '눈 방향 계산 방식',
-        forId: 'eye-method',
-        controlHtml: '<select class="select" id="eye-method"><option value="blendshape">기본 눈 방향 신호</option><option value="iris">홍채 방식 · 실험</option></select>',
-        hint: '개인화 화면 영역 매핑은 방식과 무관하게 10지점 보정 후 자동 동작합니다.',
-      })}
     </div>`,
     footerHtml: button({ label: '완료', variant: 'outline', size: 'sm', attrs: 'data-close-dialog' }),
   });
@@ -63,31 +75,28 @@ export function setupView(state) {
     </nav>
 
     <div class="wizard-viewport">
-      <!-- 1단계: 연습 설정 (단일 집중 카드) -->
+      <!-- 1단계: 면접 연습 설정 (단일 집중 카드) -->
       <section class="wizard-card wizard-step-1" data-panel="1" aria-label="1단계: 연습 설정">
         <div class="wizard-head">
           <div class="wizard-head-row">
             <div>
-              <h1>어떤 연습을 할까요?</h1>
-              <p class="hint">유형과 시간만 정하고 바로 카메라·마이크를 확인합니다.</p>
+              <h1 class="text-balance">면접 연습 준비</h1>
+              <p class="hint">질문과 목표 시간만 정하고 바로 카메라·마이크를 확인합니다.</p>
             </div>
             <button type="button" class="btn" data-open-settings data-variant="ghost" data-size="sm">${icon('settings', 'sm')}<span>세부 기준</span></button>
           </div>
         </div>
         <div class="flex flex-col gap-3.5">
-          ${field({ label: '연습 유형', controlHtml: presets })}
           ${field({
-            label: '연습 제목 (선택)',
+            label: '면접 질문 (선택)',
             forId: 'question',
-            controlHtml: '<input class="input" id="question" type="text" maxlength="1000" placeholder="예: 지원 동기 · 1차 면접">',
+            controlHtml: '<input class="input" id="question" type="text" maxlength="1000" placeholder="예: 지원 동기를 말씀해 주세요">',
+            hint: '같은 질문으로 다시 연습하면 리포트에서 이전 답변과 나란히 비교할 수 있어요.',
           })}
-          <div class="inline-field">
-            <span class="label">목표 시간</span>
-            <div class="number-pair">
-              <label><input class="input num" id="dur-m" type="number" min="1" max="30" aria-label="목표 시간 분"><span>분</span></label>
-              <label><input class="input num" id="dur-s" type="number" min="0" max="59" step="5" aria-label="목표 시간 초"><span>초</span></label>
-            </div>
-          </div>
+          ${field({
+            label: '목표 답변 시간',
+            controlHtml: `<div class="flex flex-wrap items-center gap-2.5"><div class="flex-1 min-w-[200px]">${durationChips}</div><label class="number-pair shrink-0"><input class="input num" id="dur-m" type="number" min="1" max="30" aria-label="목표 시간 분"><span>분</span></label></div>`,
+          })}
           <div class="h-px bg-border"></div>
           <div class="setup-switches">
             ${switchField({ id: 'record-answer', label: '영상 · 음성 녹화', hint: '종료 후 녹화를 보며 복기합니다' })}

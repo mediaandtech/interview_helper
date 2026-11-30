@@ -13,6 +13,13 @@ const {launchBrowser}=require('./browser-support.cjs');
   await page.getByRole('tab', { name: '전체 메모' }).click();
   await page.locator('#reflection').fill('인쇄될 전체 메모');
   await page.getByRole('tab', { name: '현재 위치' }).click();   // 전체 메모 패널을 다시 숨김
+  // beforeprint 없이도 사전 생성된 차트·숨김 탭이 즉시 출력 가능해야 함
+  await page.emulateMedia({ media: 'print' });
+  const preBeforeprint = await page.evaluate(() => ({
+    chartReady: !!document.querySelector('.print-chart')?.complete && (document.querySelector('.print-chart')?.getBoundingClientRect().height ?? 0) > 80,
+    noteReady: (document.querySelector('.print-note')?.getBoundingClientRect().height ?? 0) > 0,
+  }));
+  await page.emulateMedia({ media: 'screen' });
   // beforeprint 두 번 발생해도 중복 요소가 생기지 않는지 함께 검증
   await page.evaluate(() => { window.dispatchEvent(new Event('beforeprint')); window.dispatchEvent(new Event('beforeprint')); });
   await page.emulateMedia({ media: 'print' });
@@ -35,6 +42,8 @@ const {launchBrowser}=require('./browser-support.cjs');
   });
   await browser.close();
   const fails = [];
+  if (!preBeforeprint.chartReady) fails.push('print chart not pre-decoded before beforeprint');
+  if (!preBeforeprint.noteReady) fails.push('hidden-tab memo not printed without beforeprint');
   if (r.noteCount !== 1) fails.push(`duplicate print notes (${r.noteCount})`);
   if (!r.notePrinted) fails.push('hidden-tab memo not printed');
   if (!r.markerPrinted) fails.push('timestamped marker not printed');

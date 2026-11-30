@@ -124,6 +124,15 @@
   ol.principles {
     list-style: decimal;
   }
+
+  /* 인쇄/PDF: Tailwind @layer base 의 [hidden]{display:none!important} 보다 뒤에서
+     숨겨진 리포트 탭(주목 구간·메모·비교)을 항상 출력하도록 강제 표시 */
+  @media print {
+    .report-inspector [role='tabpanel'][hidden],
+    #memo [role='tabpanel'][hidden] {
+      display: block !important;
+    }
+  }
 }
 
 /* 디자인 시스템 커스텀 유틸리티 (Tailwind v4 @utility) */

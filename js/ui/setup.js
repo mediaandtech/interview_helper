@@ -50,11 +50,13 @@ function topActions() {
 
 function readForm() {
   const num = (sel, fallback) => {
-    const v = Number(root.querySelector(sel).value);
-    return root.querySelector(sel).value !== '' && Number.isFinite(v) ? v : fallback;
+    const el = root.querySelector(sel);
+    if (!el || el.value === '') return fallback;
+    const v = Number(el.value);
+    return Number.isFinite(v) ? v : fallback;
   };
-  const p = PRESETS[state.presetKey];
-  const m = num('#dur-m', 0), s = num('#dur-s', 0);
+  const p = PRESETS[state.presetKey] ?? PRESETS.interview;
+  const m = num('#dur-m', 2), s = num('#dur-s', 0);
   const durationSec = Math.min(30 * 60, Math.max(60, m * 60 + s));
   let rateMin = num('#rate-min', p.rateMin), rateMax = num('#rate-max', p.rateMax);
   if (rateMin > rateMax) [rateMin, rateMax] = [rateMax, rateMin];
@@ -69,12 +71,12 @@ function readForm() {
   };
 }
 
-function applyPreset(key) {
-  state.presetKey = key;
-  const p = PRESETS[key];
-  root.querySelectorAll('.segmented [role=tab]').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.value === key)));
-  root.querySelector('#rate-min').value = p.rateMin;
-  root.querySelector('#rate-max').value = p.rateMax;
+function syncDurationChips(minutes) {
+  root.querySelectorAll('.segmented[data-name="duration-preset"] [role=tab]').forEach((t) => {
+    const selected = t.dataset.value === String(minutes);
+    t.setAttribute('aria-selected', String(selected));
+    t.tabIndex = selected ? 0 : -1;
+  });
 }
 
 function setStep(name, cls, hint = '') {
@@ -385,6 +387,7 @@ export function enter(appRef, payload = {}) {
   state = {
     wizardStep: initialStep,
     presetKey: app.settings?.presetKey ?? 'interview',
+    durationSec: app.settings?.durationSec ?? 120,
     calib: { yaw0: null, pitch0: 0, eye0: null, baseDb: null, baseHz: null },
     tried: false, running: false, landmarks: null,
     savedPrecise: app.settings?.calib?.kind === 'precise'
@@ -424,7 +427,9 @@ export function enter(appRef, payload = {}) {
     };
   }
 
-  applyPreset(state.presetKey);
+  const preset = PRESETS[state.presetKey] ?? PRESETS.interview;
+  root.querySelector('#rate-min').value = app.settings?.rateMin ?? preset.rateMin;
+  root.querySelector('#rate-max').value = app.settings?.rateMax ?? preset.rateMax;
   root.querySelector('#eye-method').value = app.settings?.eyeMethod ?? 'blendshape';
   root.querySelector('#precise-run').onclick = runPrecise;
   root.querySelector('#precise-clear').onclick = () => {
@@ -437,14 +442,18 @@ export function enter(appRef, payload = {}) {
   root.querySelector('#question').value = app.settings?.question ?? '';
   root.querySelector('#record-answer').checked = app.settings?.recordAnswer ?? false;
   root.querySelector('#focus-mode').checked = app.settings?.focusMode ?? false;
-  for (const [id, key] of [['rate-min', 'rateMin'], ['rate-max', 'rateMax']]) if (app.settings?.[key] != null) root.querySelector('#' + id).value = app.settings[key];
   root.querySelector('#gaze-yaw').value = app.settings?.gazeLimits?.yawDeg ?? GAZE.yawDeg;
   root.querySelector('#gaze-pitch').value = app.settings?.gazeLimits?.pitchDeg ?? GAZE.pitchDeg;
-  const dur = app.settings?.durationSec ?? 120;
-  root.querySelector('#dur-m').value = Math.floor(dur / 60);
-  root.querySelector('#dur-s').value = dur % 60;
+  const durMin = Math.max(1, Math.round((app.settings?.durationSec ?? 120) / 60));
+  const durInput = root.querySelector('#dur-m');
+  durInput.value = durMin;
+  syncDurationChips(durMin);
 
-  root.querySelector('.segmented').addEventListener('change', (e) => applyPreset(e.detail.value));
+  root.querySelector('.segmented[data-name="duration-preset"]')?.addEventListener('change', (e) => {
+    durInput.value = e.detail.value;
+    syncDurationChips(e.detail.value);
+  });
+  durInput.addEventListener('input', () => syncDurationChips(durInput.value));
   root.querySelector('#calib-run').addEventListener('click', runCalibration);
 
   // 스텝 전환 버튼 및 상단 스테퍼 연결

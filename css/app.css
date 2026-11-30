@@ -1320,6 +1320,7 @@ dialog.studio-dialog::backdrop { background: var(--scrim); backdrop-filter: blur
   .kpi-pill small { white-space: normal; max-width: none; color: #54665f; }
 
   .rd-timeline-panel {
+    min-height: 0;
     padding: 10px 12px;
     margin-bottom: 10px;
     border: 1px solid #dce3dc;
@@ -1328,7 +1329,7 @@ dialog.studio-dialog::backdrop { background: var(--scrim); backdrop-filter: blur
     break-inside: avoid;
   }
   .chart { height: auto; min-height: 0; overflow: visible; border: 0; }
-  .chart canvas { display: none !important; }
+  .chart:has(.print-chart) canvas { display: none !important; }
   .print-chart { display: block !important; width: 100%; height: auto; }
 
   .zone-breakdown {
@@ -1393,5 +1394,7 @@ dialog.studio-dialog::backdrop { background: var(--scrim); backdrop-filter: blur
 
   .report video, .report select, .report input, .report textarea, .report [role='tablist'],
   .report button:not(.moment-chip):not(.markers button:first-child) { display: none !important; }
+  .report-inspector [role='tabpanel'][hidden],
+  #memo [role='tabpanel'][hidden] { display: block !important; }
   .report-inspector > .tabs > [role='tabpanel'] { overflow: visible; margin-bottom: 0; }
 }

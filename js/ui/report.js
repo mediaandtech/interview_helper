@@ -65,8 +65,13 @@ function describe(t) {
   const gaze=current.review.gazeTimeline.find(g=>t>=g.start && t<g.end);
   const observed=gaze && t>=gaze.start && t<=gaze.end;
   const dir={front:'정면',left:'왼쪽',right:'오른쪽',up:'위',down:'아래',closed:'감김',uncertain:'불확실',mixed:'고개·눈 충돌',none:'없음'};
-  $('sample-description').textContent = `${!observed?'시선 표본 없음':
-    `정면 범위 ${gaze.frontal==null?'불확실':gaze.frontal?'안':'밖'}${gaze.screen?` · 영역 ${gaze.screen.zoneLabel}`:''}${gaze.irisDist!=null?` · 눈 이동 ${gaze.irisDist.toFixed(2)}`:''} · 고개 ${dir[gaze.head?.dir]??'—'} · 눈 ${dir[gaze.eye?.dir]??'—'}${gaze.gazeReason?' · '+(GAZE_REASON_TEXT[gaze.gazeReason]??gaze.gazeReason):''} · 원시 ${dir[gaze.raw?.dir]??'—'} / 안정화 ${dir[gaze.dir]??'—'}`} · ${!match?'음성 표본 없음':`속도 추정 ${n(sample.rate,' 음절/분')} · 음량 ${n(sample.speaking?sample.deltaDb:null,' dB',1)} · 음높이 ${n(sample.hz,' Hz')}`}`;
+  const gazeDesc = !observed
+    ? '시선 표본 없음'
+    : `시선 정면 범위 ${gaze.frontal == null ? '불확실' : gaze.frontal ? '안' : '밖'}${gaze.screen ? ` (${gaze.screen.zoneLabel})` : ''} · 고개 ${dir[gaze.head?.dir] ?? '—'} · 눈 ${dir[gaze.eye?.dir] ?? '—'}${gaze.gazeReason ? ` · ${GAZE_REASON_TEXT[gaze.gazeReason] ?? gaze.gazeReason}` : ''}${app?.debug ? `${gaze.irisDist != null ? ` · 눈 이동 ${gaze.irisDist.toFixed(2)}` : ''} · 원시 ${dir[gaze.raw?.dir] ?? '—'} / 안정화 ${dir[gaze.dir] ?? '—'}` : ''}`;
+  const voiceDesc = !match
+    ? '음성 표본 없음'
+    : `속도 ${n(sample.rate, ' 음절/분')} · 음량 ${n(sample.speaking ? sample.deltaDb : null, ' dB', 1)} · 음높이 ${n(sample.hz, ' Hz')}`;
+  $('sample-description').textContent = `${gazeDesc} · ${voiceDesc}`;
 
 }
 function seek(t) {
@@ -145,7 +150,11 @@ export function enter(appRef, payload = {}) {
     }
   };
   window.addEventListener('keydown', keyHandler);
-  $('reflection').addEventListener('input', e => { current.reflection = e.target.value; $('note-state').textContent = '현재 탭에 메모를 반영했습니다.'; });
+  $('reflection').addEventListener('input', e => {
+    current.reflection = e.target.value;
+    $('note-state').textContent = '현재 탭에 메모를 반영했습니다.';
+    syncPrintNote();
+  });
   const addMarker = () => {
     const input = $('marker-note');
     if (!input.value.trim()) { input.focus(); return; }
@@ -171,7 +180,13 @@ export function enter(appRef, payload = {}) {
   };
   top.querySelector('#retry').onclick = () => { app.settings = structuredClone(current.settings); app.go('setup', { step: 2 }); };
   top.querySelector('#setup').onclick = () => { menu.open = false; app.go('setup'); };
-  top.querySelector('#print').onclick = () => { menu.open = false; window.print(); };
+  top.querySelector('#print').onclick = async () => {
+    menu.open = false;
+    ensurePrintAssets();
+    const img = root?.querySelector('.print-chart');
+    if (img && !img.complete) { try { await img.decode(); } catch { /* fallback to canvas */ } }
+    window.print();
+  };
   top.querySelector('#clear-history').onclick = () => {
     menu.open = false;
     stopPlayers();
@@ -187,6 +202,7 @@ export function enter(appRef, payload = {}) {
   if (!current.demo && !current.settings.question) $('comparison-content').innerHTML = '<p class="hint">제목을 넣고 시작하면 같은 제목의 기록끼리 비교할 수 있어요.</p>';
   $('previous-answer').onchange = e => {
     $('previous-player')?.pause();
+    syncPrintCompare();
     const session = previous.find(x=>x.id===e.target.value);
     $('comparison-content').innerHTML = session ? `<p>${esc(session.date)} · 설정 ${formatClock(session.settings.durationSec)} · 속도 참고 ${session.settings.rateMin}~${session.settings.rateMax}</p>
       <p class="hint">${session.settings.calib?.kind==='precise'?'정밀 보정':'기본 보정'} · ${session.settings.eyeMethod==='iris'?'홍채 방식(실험)':'기본 눈 방향 방식'}. 장치·보정 기준은 연습마다 달라질 수 있습니다. 수치 차이의 의미는 직접 판단하세요.</p>
@@ -198,35 +214,55 @@ export function enter(appRef, payload = {}) {
   $('answer-player')?.addEventListener('play', () => root?.querySelector('#previous-player')?.pause());
   chart = createReportChart($('report-chart'), current.samples,current.review,current.settings,seek);
   markers(); describe(0);
+
+  // PDF/인쇄 시 beforeprint 디코딩 지연으로 빈 차트·누락 메모가 나오지 않도록 미리 생성·동기화
+  const syncPrintNote = () => {
+    if (!root) return;
+    const reflectionEl = $('reflection');
+    if (!reflectionEl) return;
+    let note = root.querySelector('.print-note');
+    if (!note) {
+      note = document.createElement('p');
+      note.className = 'print-note';
+      reflectionEl.after(note);
+    }
+    note.textContent = current.reflection;
+    if (!current.reflection.trim()) note.dataset.empty = 'true';
+    else delete note.dataset.empty;
+  };
+  const syncPrintCompare = () => {
+    const comp = $('comparison');
+    if (comp) comp.dataset.emptyCompare = String(!$('previous-answer')?.value);
+  };
+  const ensurePrintAssets = () => {
+    if (!root) return;
+    const chartBox = $('report-chart');
+    if (chartBox && !chartBox.querySelector('.print-chart')) {
+      const dataUrl = chart?.renderPrintDataUrl?.() || chartBox.querySelector('canvas')?.toDataURL?.();
+      if (dataUrl) {
+        const img = new Image();
+        img.decoding = 'sync';
+        img.src = dataUrl;
+        img.alt = '시간별 시선·고개·눈·속도·음량·음높이 그래프';
+        img.className = 'print-chart';
+        chartBox.append(img);
+      }
+    }
+    syncPrintNote();
+    syncPrintCompare();
+  };
+  ensurePrintAssets();
+
   const before = () => {
     if (!root || root.dataset.printing === '1') return;
     root.dataset.printing = '1';
-    const canvas = $('report-chart')?.querySelector('canvas');
-    if (canvas && !root.querySelector('.print-chart')) {
-      const img = new Image();
-      img.src = chart?.renderPrintDataUrl?.() || canvas.toDataURL();
-      img.alt = '시간별 시선·고개·눈·속도·음량·음높이 그래프';
-      img.className = 'print-chart';
-      canvas.after(img);
-    }
-    if (!root.querySelector('.print-note')) {
-      const note = document.createElement('p');
-      note.className = 'print-note';
-      note.textContent = current.reflection;
-      if (!current.reflection.trim()) note.dataset.empty = 'true';
-      $('reflection').after(note);
-    }
-    const comp = $('comparison');
-    if (comp) comp.dataset.emptyCompare = String(!$('previous-answer')?.value);
-    // 숨겨진 탭 패널도 모두 인쇄되도록 임시 해제
+    ensurePrintAssets();
+    // 숨겨진 탭 패널도 모두 인쇄되도록 임시 해제 (CSS @media print와 이중 보장)
     root.querySelectorAll('[role=tabpanel][hidden]').forEach((el) => { el.hidden = false; el.dataset.printShown = '1'; });
   };
   const after = () => {
     if (!root) return;
     delete root.dataset.printing;
-    root.querySelectorAll('.print-chart,.print-note').forEach((el) => el.remove());
-    const comp = $('comparison');
-    if (comp) delete comp.dataset.emptyCompare;
     root.querySelectorAll('[data-print-shown]').forEach((el) => { el.hidden = true; delete el.dataset.printShown; });
   };
   window.addEventListener('beforeprint',before); window.addEventListener('afterprint',after); printHandlers={before,after};
