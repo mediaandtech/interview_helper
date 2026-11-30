@@ -73,6 +73,18 @@ const {launchBrowser,artifactPath}=require('./browser-support.cjs');
   await page.locator('#report-menu > summary').click();
   await page.locator('.report-strip h1').click();
   if(await page.locator('#report-menu').evaluate(el=>el.open)) throw Error('menu did not close on outside click');
+  // 확인 대화상자가 열린 동안 ←/→ 는 재생 위치를 움직이지 않음
+  await page.locator('#review-time').fill('2');
+  await page.locator('#report-menu > summary').click();
+  await page.locator('#clear-history').click();
+  await page.locator('dialog [data-confirm-cancel]').waitFor();
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  const pos=await page.locator('#review-time').inputValue();
+  await page.keyboard.press('Escape');
+  await page.locator('dialog').waitFor({state:'detached'});
+  if(Number(pos)!==2) throw Error('arrow keys moved playback behind the dialog: '+pos);
   // 내보낸 JSON 을 두 번 불러와도 기록이 겹치지 않고 각각 전환 가능
   const dl=page.waitForEvent('download');
   await page.locator('#report-menu > summary').click();

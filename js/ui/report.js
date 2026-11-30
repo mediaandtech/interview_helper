@@ -232,6 +232,8 @@ function resolveSession(payload) {
 }
 
 function onKeyDown(e) {
+  // 확인 대화상자 등 모달이 열려 있으면 뒤쪽 재생 단축키를 쓰지 않습니다.
+  if (document.activeElement?.closest('dialog[open]') || document.querySelector('dialog[open]')) return;
   const menu = document.getElementById('report-menu');
   const menuOpen = !!menu?.open; // toggle 이벤트보다 먼저 올 수 있으므로 요소 상태를 직접 읽음
   if (e.key === 'Escape' && menuOpen) {
