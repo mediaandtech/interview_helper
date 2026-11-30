@@ -37,7 +37,7 @@ npm.cmd start
 - `npm run setup:browser`: 브라우저 검증용 Chromium 최초 설치
 - `npm run test:browser`: 배포 빌드를 임시 서버로 띄워 준비·분석·리포트·모니터링·시선·인쇄·오프라인(하위 경로) 검증 (CI에서는 실행하지 않음, `--no-build`로 기존 `dist/` 재사용)
 
-런타임 외부 패키지와 API 키는 필요하지 않습니다. Playwright는 개발 검증에만 사용합니다. 검증 결과는 Git에서 제외되는 `.artifacts/`에 저장합니다. 배포는 `npm run build`로 만든 `dist/`를 HTTPS 정적 호스팅에 올리면 됩니다. 런타임에 CDN·외부 폰트·외부 API를 사용하지 않습니다. `file://` 대신 로컬 서버를 사용하세요.
+런타임 외부 패키지와 API 키는 필요하지 않습니다. Playwright는 개발 검증에만 사용합니다. 검증 결과는 Git에서 제외되는 `.artifacts/`에 저장합니다. 배포는 `npm run build`로 만든 `dist/`를 HTTPS 정적 호스팅에 올리면 됩니다. GitHub Pages는 `main`에 반영될 때 `.github/workflows/pages.yml`이 빌드·배포합니다(저장소 Pages 소스: GitHub Actions). 런타임에 CDN·외부 폰트·외부 API를 사용하지 않습니다. `file://` 대신 로컬 서버를 사용하세요.
 
 자세한 설치·검증·PR 절차는 [CONTRIBUTING.md](CONTRIBUTING.md)를 참고하세요. Node.js 버전 정책은 [공식 릴리스 안내](https://nodejs.org/en/about/previous-releases), 브라우저 설치는 [Playwright 안내](https://playwright.dev/docs/browsers)를 기준으로 합니다.
 
