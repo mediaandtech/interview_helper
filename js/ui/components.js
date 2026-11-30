@@ -19,9 +19,12 @@ const ICONS = {
   refresh: '<path d="M21 12a9 9 0 1 1-2.64-6.36M21 4v5h-5"/>',
 };
 
+export const ICON_SIZES = Object.freeze({ sm: 14, md: 16, lg: 20 });
+
 export function icon(name, size = 18) {
+  const px = typeof size === 'string' ? (ICON_SIZES[size] ?? 18) : size;
   const body = ICONS[name] ?? '';
-  return `<svg class="ui-icon" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+  return `<svg class="ui-icon" width="${px}" height="${px}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 }
 
 /**
@@ -149,11 +152,55 @@ export function bindTabs(root) {
   }
 }
 
+/** 아이콘 전용 버튼 — 접근성 이름(aria-label/title) 필수 */
+export function iconButton({ iconName, label, id, size = 'md', attrs = '' }) {
+  return `<button type="button" class="icon-btn"${attr('id', id)} title="${esc(label)}" aria-label="${esc(label)}"${attrs ? ` ${attrs}` : ''}>${icon(iconName, size)}</button>`;
+}
+
+/** 장치 연결 상태 칩 (카메라·마이크) */
+export function deviceChip({ id, iconName, label, state = 'idle' }) {
+  return `<span class="device-chip"${attr('id', id)} data-state="${esc(state)}">${icon(iconName, 'sm')}<span>${esc(label)}</span></span>`;
+}
+
+/** 리포트 상단 핵심 관찰 수치 알약 */
+export function kpiPill({ label, value, sub = '' }) {
+  const empty = value === '측정 없음';
+  return `<div class="kpi-pill"${empty ? ' data-empty="true"' : ''}${sub ? ` title="${esc(sub)}"` : ''}><span class="kpi-label">${esc(label)}</span><b class="stat-value">${esc(value)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</div>`;
+}
+
+/** 2열 키-값 메타 정보 행 */
+export function infoRow({ label, value }) {
+  return `<div class="rd-info-row"><span>${esc(label)}</span><b>${esc(value)}</b></div>`;
+}
+
+/** 개인화 실시간 3×3 화면 응시 미니맵 (setup 3단계 & practice 모니터링 공용) */
+export function miniGazeMap({
+  id,
+  lensId,
+  gridId,
+  dotId,
+  zoneId,
+  className = '',
+  hidden = false,
+  metaLabel = '',
+  zoneText = '측정 대기',
+}) {
+  const cells = Array.from({ length: 9 }, (_, i) => `<span class="mini-cell" data-cell="${(i % 3) - 1},${Math.floor(i / 3) - 1}"></span>`).join('');
+  const metaHtml = metaLabel
+    ? `<span>${esc(metaLabel)}</span><b${attr('id', zoneId)}>${esc(zoneText)}</b>`
+    : `<span${attr('id', zoneId)}>${esc(zoneText)}</span>`;
+  return `<div class="mini-gaze-map${className ? ` ${esc(className)}` : ''}"${attr('id', id)}${hidden ? ' hidden' : ''}>
+    <div class="mini-lens-bar"${attr('id', lensId)}>카메라 렌즈</div>
+    <div class="mini-grid-3x3"${attr('id', gridId)}>${cells}<span class="mini-gaze-dot"${attr('id', dotId)} hidden></span></div>
+    <div class="mini-gaze-meta">${metaHtml}</div>
+  </div>`;
+}
+
 /** 네이티브 <dialog> 모달 마크업 */
 export function modal({ id, title, bodyHtml, footerHtml = '' }) {
   return `<dialog class="studio-dialog" id="${esc(id)}" aria-labelledby="${esc(id)}-title">
     <div class="dialog-shell">
-      <header class="dialog-head"><h2 id="${esc(id)}-title">${esc(title)}</h2><button type="button" class="icon-btn" data-close-dialog aria-label="닫기">${icon('close', 16)}</button></header>
+      <header class="dialog-head"><h2 id="${esc(id)}-title">${esc(title)}</h2>${iconButton({ iconName: 'close', label: '닫기', size: 'md', attrs: 'data-close-dialog' })}</header>
       <div class="dialog-body">${bodyHtml}</div>
       ${footerHtml ? `<footer class="dialog-foot">${footerHtml}</footer>` : ''}
     </div>
@@ -183,7 +230,7 @@ export function metricCard({ id, title, numId, stateId, extraHtml = '' }) {
 
 /** 준비 확인 단계 목록 (li[data-step] .mark .hint 구조) */
 export function checklist(items) {
-  return `<ol class="checklist">${items.map((it, i) => `<li data-step="${esc(it.key)}"><span class="mark">${i + 1}</span><div><b>${esc(it.title)}</b>${it.html ?? ''}<p class="hint"></p></div></li>`).join('')}</ol>`;
+  return `<ol class="checklist">${items.map((it, i) => `<li data-step="${esc(it.key)}"><span class="mark">${i + 1}</span><div><b>${esc(it.title)}</b>${it.html ?? ''}<p class="hint" aria-live="polite"></p></div></li>`).join('')}</ol>`;
 }
 
 export function emptyState({ title, text }) {

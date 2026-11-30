@@ -131,9 +131,9 @@ export const SERIES_COLORS = {
   rate: '#12715b',
   volume: '#429b82',
   pitch: '#12715b',
-  gazeIn: '#81bba3',
-  gazeOut: '#879b90',
-  gazeNone: '#e1e9e1',
-  yaw: '#8bbba3',
+  gazeIn: '#237c63',
+  gazeOut: '#c9baa4',
+  gazeNone: '#e5eae5',
+  yaw: '#237c63',
   pitchAngle: '#337b65',
 };

@@ -4,7 +4,8 @@ import { formatClock } from '../util/time.js';
 import { escapeHtml as esc } from '../util/html.js';
 import {
   button, card, field, switchField, segmented, checklist,
-  metricCard, tabs, dataTable, emptyState, modal, icon,
+  metricCard, tabs, emptyState, modal, icon,
+  iconButton, deviceChip, kpiPill, miniGazeMap, infoRow,
 } from './components.js';
 
 const valueText = (value, unit = '', digits = 0) => (value == null ? '측정 없음' : `${value.toFixed(digits)}${unit}`);
@@ -19,13 +20,13 @@ export function setupView(state) {
   const settingsModal = modal({
     id: 'setup-settings-modal',
     title: '측정 기준 세부 설정',
-    bodyHtml: `<div class="stack">
+    bodyHtml: `<div class="flex flex-col gap-3.5">
       ${field({
         label: '말하기 속도 참고 범위 (음절/분)',
         controlHtml: '<div class="number-pair"><input class="input num" id="rate-min" type="number" step="10" aria-label="속도 최소"><span>–</span><input class="input num" id="rate-max" type="number" step="10" aria-label="속도 최대"></div>',
         hint: '음량 변화 기반 추정치이며 평가 기준이 아닙니다.',
       })}
-      <div class="row2">
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
         ${field({ label: '고개 좌우 허용 (±도)', forId: 'gaze-yaw', controlHtml: '<input class="input num" id="gaze-yaw" type="number" min="1" max="90">' })}
         ${field({ label: '고개 위아래 허용 (±도)', forId: 'gaze-pitch', controlHtml: '<input class="input num" id="gaze-pitch" type="number" min="1" max="90">' })}
       </div>
@@ -65,10 +66,15 @@ export function setupView(state) {
       <!-- 1단계: 연습 설정 (단일 집중 카드) -->
       <section class="wizard-card wizard-step-1" data-panel="1" aria-label="1단계: 연습 설정">
         <div class="wizard-head">
-          <h1>어떤 연습을 할까요?</h1>
-          <p class="hint">유형과 시간만 정하고 바로 카메라·마이크를 확인합니다.</p>
+          <div class="wizard-head-row">
+            <div>
+              <h1>어떤 연습을 할까요?</h1>
+              <p class="hint">유형과 시간만 정하고 바로 카메라·마이크를 확인합니다.</p>
+            </div>
+            <button type="button" class="btn" data-open-settings data-variant="ghost" data-size="sm">${icon('settings', 'sm')}<span>세부 기준</span></button>
+          </div>
         </div>
-        <div class="stack">
+        <div class="flex flex-col gap-3.5">
           ${field({ label: '연습 유형', controlHtml: presets })}
           ${field({
             label: '연습 제목 (선택)',
@@ -82,7 +88,7 @@ export function setupView(state) {
               <label><input class="input num" id="dur-s" type="number" min="0" max="59" step="5" aria-label="목표 시간 초"><span>초</span></label>
             </div>
           </div>
-          <div class="panel-divider"></div>
+          <div class="h-px bg-border"></div>
           <div class="setup-switches">
             ${switchField({ id: 'record-answer', label: '영상 · 음성 녹화', hint: '종료 후 녹화를 보며 복기합니다' })}
             ${switchField({ id: 'focus-mode', label: '답변에만 집중', hint: '말하는 동안 측정값을 숨깁니다' })}
@@ -97,6 +103,15 @@ export function setupView(state) {
       <section class="wizard-stage wizard-step-2" data-panel="2" aria-label="2단계: 카메라 및 마이크 확인" hidden>
         <div class="preview-stage">
           <div class="preview" id="setup-preview"></div>
+          <div class="preview-guide" aria-hidden="true">
+            <span class="preview-guide-icon">${icon('camera', 'lg')}</span>
+            <b>카메라 · 마이크 준비 확인</b>
+            <p>브라우저 안에서만 측정하며 영상·음성은 외부로 전송되지 않습니다.</p>
+            <div class="preview-guide-steps">
+              <span>1. 정면 렌즈 응시 (2초)</span>
+              <span>2. 평소 목소리 읽기 (4초)</span>
+            </div>
+          </div>
           <div class="calib-overlay" id="calib-overlay" data-phase="idle">
             <div class="calib-steps">
               ${checklist([
@@ -109,8 +124,8 @@ export function setupView(state) {
         </div>
         <div class="device-bar">
           <div class="device-chips">
-            <span class="device-chip" id="chip-cam" data-state="idle">${icon('camera', 14)}<span>카메라</span></span>
-            <span class="device-chip" id="chip-mic" data-state="idle">${icon('mic', 14)}<span>마이크</span></span>
+            ${deviceChip({ id: 'chip-cam', iconName: 'camera', label: '카메라' })}
+            ${deviceChip({ id: 'chip-mic', iconName: 'mic', label: '마이크' })}
           </div>
           <div class="device-bar-actions">
             ${button({ label: '← 설정', id: 'step-back-2', variant: 'ghost', size: 'sm' })}
@@ -128,23 +143,26 @@ export function setupView(state) {
               <h1>시선 개인화 및 시작</h1>
               <p class="hint" id="precise-status" role="status">기본 정면 기준이 준비되었습니다. 10지점 보정으로 화면 영역까지 정확히 인식할 수 있습니다.</p>
             </div>
-            <button type="button" class="btn" id="open-settings" data-variant="ghost" data-size="sm">${icon('settings', 14)}<span>세부 기준</span></button>
+            <button type="button" class="btn" id="open-settings" data-open-settings data-variant="ghost" data-size="sm">${icon('settings', 'sm')}<span>세부 기준</span></button>
           </div>
         </div>
 
         <div class="personalize-box">
-          <div class="inline">
+          <div class="flex flex-wrap items-center gap-2">
             ${button({ label: '10지점 시선 개인화 보정', id: 'precise-run', variant: 'outline', attrs: 'disabled' })}
             ${button({ label: '기본 보정으로', id: 'precise-clear', variant: 'ghost', size: 'sm', attrs: 'disabled hidden' })}
           </div>
-          <div class="mini-gaze-map verify-map" id="setup-gaze-verify" hidden>
-            <div class="mini-lens-bar" id="setup-mini-lens">카메라 렌즈</div>
-            <div class="mini-grid-3x3" id="setup-mini-grid">
-              ${Array.from({ length: 9 }, (_, i) => `<span class="mini-cell" data-cell="${(i % 3) - 1},${Math.floor(i / 3) - 1}"></span>`).join('')}
-              <span class="mini-gaze-dot" id="setup-gaze-dot" hidden></span>
-            </div>
-            <div class="mini-gaze-meta"><span>실시간 시선 확인</span><b id="setup-gaze-zone">화면을 둘러보며 확인하세요</b></div>
-          </div>
+          ${miniGazeMap({
+            id: 'setup-gaze-verify',
+            className: 'verify-map',
+            lensId: 'setup-mini-lens',
+            gridId: 'setup-mini-grid',
+            dotId: 'setup-gaze-dot',
+            zoneId: 'setup-gaze-zone',
+            hidden: true,
+            metaLabel: '실시간 시선 확인',
+            zoneText: '화면을 둘러보며 확인하세요',
+          })}
           <div class="profile-row">
             <label class="profile-check"><input type="checkbox" id="save-profile"><span>이 브라우저에 개인화 프로필 저장 (선택)</span></label>
             ${button({ label: '저장 삭제', id: 'clear-profile', variant: 'ghost', size: 'sm', attrs: 'hidden' })}
@@ -193,7 +211,7 @@ export function practiceView(settings) {
       <aside class="side metric-dock" aria-label="실시간 관찰 지표">
         <div class="dock-head">
           <span>실시간 관찰</span>
-          <button type="button" class="icon-btn" id="close-metrics" title="측정값 숨기기" aria-label="측정값 숨기기">${icon('close', 15)}</button>
+          ${iconButton({ iconName: 'close', label: '측정값 숨기기', id: 'close-metrics', size: 'md' })}
         </div>
         <div class="dock-list">
           ${metricCard({
@@ -214,14 +232,15 @@ export function practiceView(settings) {
               <span class="badge" id="part-head" data-ok="true">고개 <b>—</b></span>
               <span class="badge" id="part-eye" data-ok="true">눈 <b>—</b></span>
             </div>
-            <div class="mini-gaze-map" id="mini-gaze-map" ${settings.calib?.screenModel?.usable ? '' : 'hidden'}>
-              <div class="mini-lens-bar" id="mini-lens">카메라 렌즈</div>
-              <div class="mini-grid-3x3" id="mini-grid">
-                ${Array.from({ length: 9 }, (_, i) => `<span class="mini-cell" data-cell="${(i % 3) - 1},${Math.floor(i / 3) - 1}"></span>`).join('')}
-                <span class="mini-gaze-dot" id="mini-gaze-dot" hidden></span>
-              </div>
-              <div class="mini-gaze-meta"><span id="mini-gaze-zone">측정 대기</span></div>
-            </div>
+            ${miniGazeMap({
+              id: 'mini-gaze-map',
+              lensId: 'mini-lens',
+              gridId: 'mini-grid',
+              dotId: 'mini-gaze-dot',
+              zoneId: 'mini-gaze-zone',
+              hidden: !settings.calib?.screenModel?.usable,
+              zoneText: '측정 대기',
+            })}
             <p id="gaze-quality" class="hint gaze-detail"></p>
           </div>
         </div>
@@ -271,7 +290,7 @@ export function reportView(session) {
       {
         id: 'here',
         label: '현재 위치',
-        html: `<div class="stack compact-stack print-memo-markers">
+        html: `<div class="flex flex-col gap-2.5 print-memo-markers">
           <h3 class="print-section-title">시점별 메모</h3>
           <label class="label" for="marker-note">선택한 시점에 메모 남기기</label>
           <div class="rd-note-input">
@@ -284,7 +303,7 @@ export function reportView(session) {
       {
         id: 'all',
         label: '전체 메모',
-        html: `<div class="stack compact-stack print-memo-all">
+        html: `<div class="flex flex-col gap-2.5 print-memo-all">
           <h3 class="print-section-title">전체 회고 메모</h3>
           <label class="label" for="reflection">잘한 점과 다음에 바꿔볼 점</label>
           <textarea class="textarea" id="reflection" rows="7" maxlength="10000" placeholder="녹화와 타임라인을 보며 스스로 느낀 점을 기록하세요.">${esc(session.reflection)}</textarea>
@@ -294,9 +313,7 @@ export function reportView(session) {
     ],
   });
 
-  const rows = r.intervals.map((i) => `<tr><td><button type="button" class="btn" data-variant="link" data-size="sm" data-seek="${i.start}">${formatClock(i.start)}</button></td><td>${esc(i.label)}</td><td>${i.dur.toFixed(1)}초</td></tr>`);
-
-  const compareHtml = `<div class="stack compact-stack">
+  const compareHtml = `<div class="flex flex-col gap-2.5">
     ${card({
       id: 'comparison',
       className: 'comparison',
@@ -310,15 +327,14 @@ export function reportView(session) {
     ${card({
       className: 'rd-calibration-panel',
       title: '측정 기준',
-      html: `<div class="rd-info-row"><span>보정 방식</span><b>${session.settings.calib?.screenModel?.usable ? `개인화 ${session.settings.calib.screenModel.targetCount}지점 화면 모델` : session.settings.calib?.kind === 'precise' ? '개인별 정밀 보정' : '기본 정면 보정'}</b></div>
-        ${session.settings.calib?.validation ? `<div class="rd-info-row"><span>보정 검증 결과</span><b>오차 ${(session.settings.calib.validation.meanError * 100).toFixed(1)}% · 적중 ${session.settings.calib.validation.zoneMatchPct.toFixed(0)}%</b></div>` : ''}
-        ${r.avgIrisDist != null ? `<div class="rd-info-row"><span>평균 눈동자 이동</span><b>${r.avgIrisDist.toFixed(3)} 눈너비</b></div>` : ''}
-        <div class="rd-info-row"><span>눈 방향 계산</span><b>${session.settings.eyeMethod === 'iris' ? '홍채 방식 · 실험' : '기본 눈 방향 신호'}</b></div>
-        <div class="rd-info-row"><span>고개 허용 범위</span><b>±${session.settings.gazeLimits?.yawDeg ?? 15}° / ±${session.settings.gazeLimits?.pitchDeg ?? 12}°</b></div>
-        <div class="rd-info-row"><span>시선 미측정 · 공백</span><b>${r.gazeUnknownSec.toFixed(1)}초</b></div>
+      html: `${infoRow({ label: '보정 방식', value: session.settings.calib?.screenModel?.usable ? `개인화 ${session.settings.calib.screenModel.targetCount}지점 화면 모델` : session.settings.calib?.kind === 'precise' ? '개인별 정밀 보정' : '기본 정면 보정' })}
+        ${session.settings.calib?.validation ? infoRow({ label: '보정 검증 결과', value: `오차 ${(session.settings.calib.validation.meanError * 100).toFixed(1)}% · 적중 ${session.settings.calib.validation.zoneMatchPct.toFixed(0)}%` }) : ''}
+        ${r.avgIrisDist != null ? infoRow({ label: '평균 눈동자 이동', value: `${r.avgIrisDist.toFixed(3)} 눈너비` }) : ''}
+        ${infoRow({ label: '눈 방향 계산', value: session.settings.eyeMethod === 'iris' ? '홍채 방식 · 실험' : '기본 눈 방향 신호' })}
+        ${infoRow({ label: '고개 허용 범위', value: `±${session.settings.gazeLimits?.yawDeg ?? 15}° / ±${session.settings.gazeLimits?.pitchDeg ?? 12}°` })}
+        ${infoRow({ label: '시선 미측정 · 공백', value: `${r.gazeUnknownSec.toFixed(1)}초` })}
         <p class="hint">수치는 답변의 점수나 합격 기준이 아닙니다. 영상과 함께 직접 판단하세요.</p>`,
     })}
-    ${r.intervals.length ? `<details class="inspector-details"><summary>구간 전체 표 보기 (${r.intervals.length})</summary><div class="intervals">${dataTable({ columns: ['시작', '내용', '길이'], rowsHtml: rows })}</div></details>` : ''}
   </div>`;
 
   return `<div class="report review rd-report studio-screen">
@@ -332,7 +348,7 @@ export function reportView(session) {
         <p class="strip-date">${esc(session.date)} · 총 ${formatClock(r.durationSec)}</p>
       </div>
       <div class="report-kpi-row">
-        ${kpis.map((k) => `<div class="kpi-pill" title="${esc(k.sub)}"><span class="kpi-label">${esc(k.label)}</span><b class="stat-value">${esc(k.value)}</b><small>${esc(k.sub)}</small></div>`).join('')}
+        ${kpis.map((k) => kpiPill(k)).join('')}
       </div>
     </section>
 

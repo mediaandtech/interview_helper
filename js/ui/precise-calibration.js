@@ -114,7 +114,7 @@ export async function showPreciseCalibration(gaze, { signal, onFrame = () => {},
       <span class="soft-tag" id="precise-phase-tag">개인화 보정</span>
       <progress id="precise-progress" class="dock-progress" max="1" value="0" aria-label="현재 지점 표본 수집"></progress>
       <span class="dock-hint" id="precise-live-zone">움직이는 점만 계속 바라보세요 · 완료 시 효과음이 울립니다</span>
-      <div class="inline">
+      <div class="flex flex-wrap items-center gap-2">
         <button type="button" class="btn" data-variant="ghost" data-size="sm" id="precise-sound" aria-pressed="true">효과음 ON</button>
         <button type="button" class="btn" data-variant="ghost" data-size="sm" id="precise-voice" aria-pressed="false">음성 안내 OFF</button>
         <button type="button" class="btn" data-variant="outline" data-size="sm" id="precise-skip-val" hidden>검증 건너뛰기</button>

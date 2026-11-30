@@ -1,0 +1,149 @@
+/* Interview Studio v6 — Tailwind CSS v4 CSS-First Design System Entry
+   빌드: npm run build:css  |  감시: npm run watch:css
+   출력: css/tailwind.out.css (index.html, styleguide.html 에서 로드)
+
+   계층 구조 (Cascade Layers):
+   1. @layer theme      — Tailwind v4 테마 토큰 (@theme inline → tokens.css 변수 매핑)
+   2. @layer base       — Preflight + 앱 기본 규칙 (dialog 중앙 정렬 등)
+   3. @layer components — 기존 앱/컴포넌트 스타일 (css/app.css)
+   4. @layer utilities  — Tailwind 유틸리티 클래스 (항상 컴포넌트 스타일을 덮어쓸 수 있음) */
+
+@import "tailwindcss" source(none);
+@import "./tokens.css";
+@import "./app.css" layer(components);
+
+@source "../index.html";
+@source "../styleguide.html";
+@source "../js";
+
+@theme inline {
+  /* ── Surface & Brand (밝은 웜 크림·화이트 면 / 다크 무대에서는 컨텍스트 변수로 자동 전환) ── */
+  --color-rail: var(--rail);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+
+  /* ── Semantic Status (파괴적 동작·녹화·장치 점검 전용, 측정값 판정 금지) ── */
+  --color-destructive: var(--destructive);
+  --color-destructive-hover: var(--destructive-hover);
+  --color-danger-bg: var(--danger-bg);
+  --color-ok: var(--ok);
+  --color-ok-bg: var(--ok-bg);
+  --color-warn: var(--warn);
+  --color-warn-bg: var(--warn-bg);
+
+  /* ── Borders & Focus ── */
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  /* ── Chart Series (js/config.js SERIES_COLORS 와 동기화) ── */
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+
+  /* ── Stage Surface (어두운 딥 포레스트 통화·카메라·정밀 보정 무대) ── */
+  --color-video: var(--video);
+  --color-stage: var(--stage);
+  --color-stage-raise: var(--stage-raise);
+  --color-stage-hover: var(--stage-hover);
+  --color-stage-line: var(--stage-line);
+  --color-stage-text: var(--stage-text);
+  --color-stage-muted: var(--stage-muted);
+  --color-live: var(--live);
+  --color-live-ink: var(--live-ink);
+
+  /* ── Auxiliary Accents ── */
+  --color-cream: var(--cream);
+  --color-cream-ink: var(--cream-ink);
+
+  /* ── Typography Scale ── */
+  --text-caption: var(--fs-caption);
+  --text-body: var(--fs-body);
+  --text-lead: var(--fs-lead);
+  --text-title: var(--fs-title);
+  --text-metric: var(--fs-metric);
+  --text-stat: var(--fs-stat);
+  --text-clock: var(--fs-clock);
+
+  /* ── Radius Scale (표준 6단계: xs 8 · control 12 · surface 16 · card 20 · stage 26 · pill 999) ── */
+  --radius-control: var(--radius-sm);
+  --radius-surface: var(--radius-md);
+  --radius-card: var(--radius-lg);
+  --radius-stage: var(--radius-xl);
+
+  /* ── Elevation ── */
+  --shadow-card: var(--shadow-sm);
+  --shadow-stage: var(--shadow-lg);
+
+  /* ── App Shell Dimensions ── */
+  --spacing-rail: var(--rail-w);
+  --spacing-toolbar: var(--toolbar-h);
+}
+
+/* tokens.css 와 동일한 이름의 토큰은 자기참조(var(--x))를 피하기 위해 @theme 에 직접 선언 */
+@theme {
+  --font-sans: Pretendard, 'Pretendard Variable', Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', system-ui, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --radius-xs: 8px;
+  --radius-pill: 999px;
+  --shadow-float: 0 18px 40px -12px rgba(6, 18, 14, 0.55), 0 2px 6px rgba(6, 18, 14, 0.3);
+}
+
+@layer base {
+  /* WCAG 2.2 AA Focus Not Obscured: 고정 상단 툴바 뒤에 키보드 포커스가 가리지 않도록 여백 확보 */
+  html {
+    scroll-padding-top: calc(var(--toolbar-h) + var(--space-3));
+  }
+
+  /* Tailwind Preflight 가 dialog margin: auto 를 초기화하므로 네이티브 모달 중앙 정렬 보존 */
+  dialog.studio-dialog {
+    margin: auto;
+  }
+
+  /* 안내 목록 불릿 보존 */
+  ul.info-list {
+    list-style: disc;
+  }
+
+  ol.principles {
+    list-style: decimal;
+  }
+}
+
+/* 디자인 시스템 커스텀 유틸리티 (Tailwind v4 @utility) */
+@utility surface-card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+  color: var(--card-foreground);
+  box-shadow: var(--shadow-sm);
+}
+
+@utility surface-stage {
+  background: var(--stage);
+  color: var(--stage-text);
+  border: 1px solid var(--stage-line);
+}
+
+@utility focus-ring {
+  &:focus-visible {
+    outline: 3px solid var(--ring);
+    outline-offset: 2px;
+  }
+}

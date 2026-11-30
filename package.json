@@ -5,6 +5,8 @@
   "type": "module",
   "description": "순수 JavaScript 기반 면접 연습 셀프 모니터링 프로그램",
   "scripts": {
+    "build:css": "tailwindcss -i css/tailwind.css -o css/tailwind.out.css --minify",
+    "watch:css": "tailwindcss -i css/tailwind.css -o css/tailwind.out.css --watch",
     "start": "node scripts/serve.mjs",
     "dev": "node scripts/serve.mjs",
     "test": "node scripts/run-unit.mjs",
@@ -21,6 +23,8 @@
     "node": ">=22"
   },
   "devDependencies": {
-    "playwright": "1.65.0"
+    "@tailwindcss/cli": "^4.3.5",
+    "playwright": "1.65.0",
+    "tailwindcss": "^4.3.5"
   }
 }

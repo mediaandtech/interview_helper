@@ -25,23 +25,23 @@
   --ok: #12715b;
   --ok-bg: #e5f0e9;
   --ok-border: rgba(18, 113, 91, 0.28);
-  --warn: #9a6700;
+  --warn: #855800;
   --warn-bg: #f8f4de;
-  --warn-border: rgba(154, 103, 0, 0.3);
+  --warn-border: rgba(133, 88, 0, 0.34);
   --border: #dce3dc;
-  --input: #bccac1;
+  --input: #7d9085;
   --ring: #12715b;
   --chart-1: #12715b;
   --chart-2: #429b82;
-  --chart-3: #81bba3;
-  --chart-4: #879b90;
-  --chart-5: #e1e9e1;
+  --chart-3: #237c63;
+  --chart-4: #c9baa4;
+  --chart-5: #e5eae5;
   /* 무대: 통화 화면·카메라·정밀 보정 영역 */
   --video: #0c1613;
   --stage: #0c1613;
   --stage-raise: #16231e;
   --stage-hover: #1f3029;
-  --stage-line: #2c3f37;
+  --stage-line: #577368;
   --stage-text: #eaf4ef;
   --stage-muted: #96aea4;
   --live: #6ee7b7;
@@ -51,8 +51,6 @@
   /* 보조 */
   --cream: #f8f4de;
   --cream-ink: #756438;
-  --success: #12715b;
-  --success-bg: #e5f0e9;
   --range-band: color-mix(in srgb, var(--primary) 18%, transparent);
   --shadow-lg: 0 18px 40px -12px rgba(6, 18, 14, 0.42), 0 2px 6px rgba(6, 18, 14, 0.18);
   --shadow-sm: 0 1px 2px rgba(16, 40, 33, 0.06), 0 8px 24px -10px rgba(16, 40, 33, 0.18);
@@ -73,11 +71,27 @@
   --space-5: 20px;
   --space-6: 24px;
   --space-8: 32px;
-  --radius: 20px;
+  --radius-xs: 8px;
   --radius-sm: 12px;
+  --radius-md: 16px;
+  --radius-lg: 20px;
+  --radius-xl: 26px;
+  --radius: var(--radius-lg);
   --radius-pill: 999px;
+  --icon-sm: 14px;
+  --icon-md: 16px;
+  --icon-lg: 20px;
+  --z-overlay: 10;
+  --z-toolbar: 35;
+  --z-rail: 40;
+  --z-popover: 60;
+  --z-debug: 90;
+  --z-skip: 120;
   --dur-fast: 150ms;
   --dur-base: 200ms;
+  --dur-slow: 320ms;
+  --ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
+  --touch-min: 44px;
   --rail-w: 68px;
   --toolbar-h: 58px;
 }

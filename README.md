@@ -79,9 +79,9 @@ npm.cmd start
 
 ## 디자인
 
-- UI는 **Basecoat UI 1.1.0**(shadcn/ui 디자인 언어, React 없음)의 다크 테마를 씁니다. 라이브러리 CSS는 `vendor/basecoat/`에 있어 인터넷 없이 동작합니다.
-- 토큰은 `css/tokens.css`, 화면 배치는 `css/app.css`, 재사용 부품은 `js/ui/components.js`입니다.
-- 기준 문서: `design-system/speechboard/MASTER.md` · 살아 있는 예시: `styleguide.html` (서버 실행 후 `/styleguide.html`)
+- **Interview Studio v6 이중 표면(Dual-Surface)** 테마(밝은 Warm Cream & Forest 면 + 어두운 Deep Forest 무대)와 **Tailwind CSS v4** 정적 빌드 파이프라인을 사용합니다.
+- 원본 토큰은 `css/tokens.css`, Tailwind v4 진입점은 `css/tailwind.css`, 앱 컴포넌트 스타일은 `css/app.css`이며 `npm run build:css`로 생성한 `css/tailwind.out.css`를 오프라인으로 로드합니다.
+- 재사용 부품: `js/ui/components.js` · 기준 문서: `design-system/speechboard/MASTER.md` · 진단 리포트: `design-system/speechboard/AUDIT.md` · 살아 있는 예시: `styleguide.html` (서버 실행 후 `/styleguide.html`)
 
 ## 구조
 

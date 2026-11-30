@@ -11,7 +11,7 @@ import { predictScreenGaze } from '../analysis/gaze-screen-model.js';
 import { saveGazeProfile, loadGazeProfile, clearGazeProfile, realignCalibration } from '../analysis/gaze-profile.js';
 import { showPreciseCalibration } from './precise-calibration.js';
 import { debugLine } from './app.js';
-import { button, bindTabs, bindDialogs, icon } from './components.js';
+import { button, iconButton, bindTabs, bindDialogs } from './components.js';
 
 const MSG = {
   denied: '주소창 왼쪽 자물쇠 아이콘에서 카메라/마이크를 허용한 뒤 다시 시도해 주세요.',
@@ -45,7 +45,7 @@ function template() { return setupView(state); }
 /** 상단 바 오른쪽: 중복 제거 — 데모 체험과 로컬 안내 아이콘만 유지 */
 function topActions() {
   return `${button({ label: '데모 체험', id: 'demo-start', variant: 'outline', size: 'sm', attrs: 'title="카메라·마이크 없이 가상 데이터로 체험합니다"' })}
-    <button type="button" class="icon-btn" id="open-privacy" title="로컬 처리 및 보관 안내" aria-label="로컬 처리 및 보관 안내">${icon('info', 16)}</button>`;
+    ${iconButton({ iconName: 'info', label: '로컬 처리 및 보관 안내', id: 'open-privacy', size: 'md' })}`;
 }
 
 function readForm() {
@@ -81,7 +81,10 @@ function setStep(name, cls, hint = '') {
   const li = root.querySelector(`li[data-step="${name}"]`);
   li.className = cls;
   li.querySelector('.mark').textContent = cls === 'done' ? '✓' : cls === 'fail' ? '!' : name === 'face' ? '1' : '2';
-  li.querySelector('.hint').textContent = hint;
+  const hintEl = li.querySelector('.hint');
+  if (cls === 'fail') hintEl.setAttribute('role', 'alert');
+  else hintEl.removeAttribute('role');
+  hintEl.textContent = hint;
 }
 
 function setChip(id, chipState, label) {
@@ -240,7 +243,7 @@ async function openSensors(token) {
 
 async function runCalibration() {
   const btn = root.querySelector('#calib-run');
-  state.running = true; btn.disabled = true; updateStart();
+  state.running = true; btn.disabled = true; btn.setAttribute('aria-busy', 'true'); updateStart();
   btn.textContent = '장치 켜는 중…';
   const token = generation;
   const voice = { baseDb: state.calib.baseDb, baseHz: state.calib.baseHz };
@@ -322,7 +325,7 @@ async function runCalibration() {
     state.calib = { ...aligned, baseDb: state.calib.baseDb, baseHz: state.calib.baseHz };
     gaze?.setBase?.(state.calib);
   }
-  btn.disabled = false; btn.textContent = '다시 측정';
+  btn.disabled = false; btn.removeAttribute('aria-busy'); btn.textContent = '다시 측정';
   if (state.calib.yaw0 != null) {
     const valNote = state.calib.validation ? ` (검증 오차 ${(state.calib.validation.meanError * 100).toFixed(1)}% · 적중 ${state.calib.validation.zoneMatchPct.toFixed(0)}%)` : '';
     root.querySelector('#precise-status').textContent = reused
@@ -393,7 +396,9 @@ export function enter(appRef, payload = {}) {
   bindTabs(root);
   bindDialogs(root);
 
-  root.querySelector('#open-settings').onclick = () => root.querySelector('#setup-settings-modal').showModal();
+  root.querySelectorAll('[data-open-settings]').forEach((b) => {
+    b.onclick = () => root.querySelector('#setup-settings-modal').showModal();
+  });
   document.getElementById('topbar-right').querySelector('#open-privacy').onclick = () => root.querySelector('#privacy-modal').showModal();
   document.getElementById('topbar-right').querySelector('#demo-start').addEventListener('click', startDemo);
 

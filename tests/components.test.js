@@ -1,6 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { button, badge, card, field, switchField, segmented, tabs, statGrid, metricCard, checklist, emptyState, dataTable, topBar } from '../js/ui/components.js';
+import {
+  button, badge, card, field, switchField, segmented, tabs, statGrid,
+  metricCard, checklist, emptyState, dataTable, topBar,
+  icon, ICON_SIZES, iconButton, deviceChip, kpiPill, infoRow, miniGazeMap,
+} from '../js/ui/components.js';
 
 test('button variants and escaping', () => {
   const h = button({ label: '<b>끝</b>', id: 'x', variant: 'destructive', size: 'sm' });
@@ -23,7 +27,7 @@ test('field links label and control', () => {
   assert.match(h, /<div class="field"><label class="label" for="question">질문<\/label><textarea id="question"><\/textarea><p class="hint">도움말<\/p><\/div>/);
 });
 
-test('switchField is a Basecoat switch', () => {
+test('switchField renders accessible switch', () => {
   const h = switchField({ id: 'record-answer', label: '녹화', checked: true });
   assert.match(h, /class="input" type="checkbox" role="switch" id="record-answer" checked/);
 });
@@ -54,4 +58,21 @@ test('statGrid / dataTable / emptyState / checklist escape text', () => {
   assert.match(dataTable({ columns: ['시작'], rowsHtml: ['<tr><td>0:34</td></tr>'] }), /<table class="table">/);
   assert.ok(emptyState({ title: '녹화 없음', text: '<a>' }).includes('&lt;a&gt;'));
   assert.match(checklist([{ key: 'face', title: '정면' }]), /<li data-step="face">/);
+});
+
+test('reusable design system primitives: icon sizes, iconButton, deviceChip, kpiPill, infoRow, miniGazeMap', () => {
+  assert.equal(ICON_SIZES.sm, 14);
+  assert.match(icon('camera', 'sm'), /width="14" height="14"[^>]*aria-hidden="true"/);
+  const ib = iconButton({ iconName: 'close', label: '<닫기>', id: 'x-btn' });
+  assert.match(ib, /class="icon-btn" id="x-btn" title="&lt;닫기&gt;" aria-label="&lt;닫기&gt;"/);
+  const chip = deviceChip({ id: 'chip-cam', iconName: 'camera', label: '카메라', state: 'ok' });
+  assert.match(chip, /class="device-chip" id="chip-cam" data-state="ok"/);
+  const kpi = kpiPill({ label: '정면', value: '82%', sub: '유효 10초' });
+  assert.match(kpi, /class="kpi-pill" title="유효 10초"[\s\S]*?<b class="stat-value">82%<\/b>/);
+  assert.match(kpiPill({ label: '속도', value: '측정 없음' }), /data-empty="true"/);
+  assert.match(infoRow({ label: '보정', value: '<10지점>' }), /<div class="rd-info-row"><span>보정<\/span><b>&lt;10지점&gt;<\/b><\/div>/);
+  const map = miniGazeMap({ id: 'm', lensId: 'l', gridId: 'g', dotId: 'd', zoneId: 'z', hidden: true, metaLabel: '확인' });
+  assert.match(map, /id="m" hidden/);
+  assert.equal((map.match(/class="mini-cell"/g) ?? []).length, 9);
+  assert.match(map, /<b id="z">측정 대기<\/b>/);
 });

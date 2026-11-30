@@ -5,9 +5,9 @@ import { GAZE_REASON_TEXT } from '../analysis/gaze-logic.js';
 import { formatClock } from '../util/time.js';
 import { escapeHtml as esc } from '../util/html.js';
 import { createReportChart } from './report-sketch.js';
-import { badge, button, card, field, statGrid, tabs, bindTabs, dataTable, emptyState } from './components.js';
+import { button, statGrid, bindTabs, emptyState } from './components.js';
 
-let app, root, chart, current, printHandlers, menuCloseHandler;
+let app, root, chart, current, printHandlers, menuCloseHandler, keyHandler;
 const n = (v, suffix = '', digits = 0) => v == null ? '측정 없음' : `${v.toFixed(digits)}${suffix}`;
 const $ = id => root.querySelector(`#${id}`);
 const stopPlayers = () => root?.querySelectorAll('video').forEach(v => { v.pause(); v.removeAttribute('src'); v.load(); });
@@ -39,15 +39,15 @@ function template(session) { return reportView(session); }
 function topActions(session) {
   return `${button({ label: '같은 조건으로 다시 하기', id: 'retry', size: 'sm' })}
     <details class="action-menu" id="report-menu">
-      <summary class="btn" data-variant="outline" data-size="sm">더보기 ▾</summary>
+      <summary class="btn" data-variant="outline" data-size="sm" aria-haspopup="menu">더보기 ▾</summary>
       <div class="menu-popover" role="menu">
-        <button type="button" class="menu-item" id="download-media"${session.url ? '' : ' disabled'}>녹화 다운로드</button>
-        <button type="button" class="menu-item" id="delete-media"${session.url ? '' : ' disabled'}>녹화 삭제</button>
-        <button type="button" class="menu-item" id="download-notes">측정값 · 메모 JSON</button>
-        <button type="button" class="menu-item" id="print">인쇄 / PDF</button>
-        <div class="menu-sep"></div>
-        <button type="button" class="menu-item" id="setup">새 연습 설정</button>
-        <button type="button" class="menu-item" id="clear-history" data-variant="destructive">기록 · 메모 모두 삭제</button>
+        <button type="button" class="menu-item" role="menuitem" id="download-media"${session.url ? '' : ' disabled'}>녹화 다운로드</button>
+        <button type="button" class="menu-item" role="menuitem" id="delete-media"${session.url ? '' : ' disabled'}>녹화 삭제</button>
+        <button type="button" class="menu-item" role="menuitem" id="download-notes">측정값 · 메모 JSON</button>
+        <button type="button" class="menu-item" role="menuitem" id="print">인쇄 / PDF</button>
+        <div class="menu-sep" role="separator"></div>
+        <button type="button" class="menu-item" role="menuitem" id="setup">새 연습 설정</button>
+        <button type="button" class="menu-item" role="menuitem" id="clear-history" data-variant="destructive">기록 · 메모 모두 삭제</button>
       </div>
     </details>`;
 }
@@ -115,6 +115,36 @@ export function enter(appRef, payload = {}) {
   const menu = top.querySelector('#report-menu');
   menuCloseHandler = (e) => { if (menu?.open && !menu.contains(e.target)) menu.open = false; };
   document.addEventListener('click', menuCloseHandler);
+  keyHandler = (e) => {
+    if (e.key === 'Escape' && menu?.open) {
+      e.preventDefault();
+      menu.open = false;
+      menu.querySelector('summary')?.focus();
+      return;
+    }
+    const tag = document.activeElement?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || document.activeElement?.isContentEditable) return;
+    if (menu?.open && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+      e.preventDefault();
+      const items = [...menu.querySelectorAll('[role=menuitem]:not(:disabled)')];
+      if (!items.length) return;
+      const idx = items.indexOf(document.activeElement);
+      const next = items[(idx + (e.key === 'ArrowDown' ? 1 : items.length - 1) + items.length) % items.length];
+      next.focus();
+      return;
+    }
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      if (document.activeElement?.getAttribute('role') === 'tab') return;
+      e.preventDefault();
+      const delta = (e.shiftKey ? 5 : 1) * (e.key === 'ArrowRight' ? 1 : -1);
+      seek(Number($('review-time')?.value ?? 0) + delta);
+    } else if (e.key === ' ' && $('answer-player') && tag !== 'BUTTON' && tag !== 'SUMMARY') {
+      e.preventDefault();
+      const v = $('answer-player');
+      if (v.paused) v.play().catch(() => {}); else v.pause();
+    }
+  };
+  window.addEventListener('keydown', keyHandler);
   $('reflection').addEventListener('input', e => { current.reflection = e.target.value; $('note-state').textContent = '현재 탭에 메모를 반영했습니다.'; });
   const addMarker = () => {
     const input = $('marker-note');
@@ -205,6 +235,7 @@ export function enter(appRef, payload = {}) {
 export function leave() {
   stopPlayers(); chart?.remove(); chart=null;
   if (menuCloseHandler) { document.removeEventListener('click', menuCloseHandler); menuCloseHandler = null; }
+  if (keyHandler) { window.removeEventListener('keydown', keyHandler); keyHandler = null; }
   if (printHandlers) { window.removeEventListener('beforeprint',printHandlers.before); window.removeEventListener('afterprint',printHandlers.after); printHandlers=null; }
   if (root) root.innerHTML=''; root=null;
 }

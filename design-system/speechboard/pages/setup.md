@@ -1,0 +1,10 @@
+# 연습 준비 화면 (`setup`) — MASTER 보충 규칙
+
+- **표면**: 밝은 면(`bg-background` / `bg-card`), 2단계 카메라 스테이지 내부만 어두운 무대(`bg-video`, `.calib-overlay`).
+- **3단계 위저드 흐름**:
+  1. **연습 설정 (`data-panel="1"`)**: 단일 집중 카드(`.wizard-card`, 최대 560px) — 연습 유형 세그먼트, 연습 제목(선택), 목표 시간(분/초), 녹화·집중 모드 스위치, 하단 `다음: 장치 확인 →`.
+  2. **장치 확인 (`data-panel="2"`)**: Google Meet 스타일 단일 카메라 스테이지(`.wizard-stage`, 최대 840px) — 반전 웹캠 미리보기 + 하단 반투명 체크리스트 오버레이(`.calib-overlay`) + 알약형 장치 상태 바(`.device-bar`, 카메라/마이크 칩 + 확인/다음 동작).
+  3. **시선 개인화 · 시작 (`data-panel="3"`)**: 최대 640px 카드 — `세부 기준` 모달 버튼(`#open-settings`), 10지점 시선 개인화 보정(`.personalize-box`), 실시간 3×3 검증 미니맵(`#setup-gaze-verify`), 로컬 프로필 저장 체크박스, 단일 시작 CTA(`#start`).
+- **상단 툴바 오른쪽(`#topbar-right`)**: 데모 체험(`#demo-start`), 로컬 처리 안내(`#open-privacy`).
+- **데스크톱 1280×800 무스크롤 보장**: `browser-review-smoke.cjs`가 1·2단계에서 페이지 세로 스크롤 없음(`scrollHeight <= innerHeight + 2`)을 검증합니다.
+- **모바일 375px / 320px**: 가로 오버플로우 0(`scrollWidth <= innerWidth`), 좌측 레일이 상단 스티키 바 형태로 전환됩니다.

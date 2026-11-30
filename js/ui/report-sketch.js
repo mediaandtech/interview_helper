@@ -93,11 +93,30 @@ export function createReportChart(parentEl, samples, report, settings, onSeek = 
         ['head', (s) => (s.head?.yaw == null ? null : s.head.ok)],
         ['eye', (s) => (['closed', 'uncertain', 'none'].includes(s.eye?.dir) || !s.eye ? null : s.eye.ok)],
       ]) {
-        const g = lane(key); p.noStroke();
+        const g = lane(key);
+        const ctx = p.drawingContext;
         for (const s of report.gazeTimeline ?? []) {
           const value = read(s), x = X(s.start), w = Math.max(0.5, X(s.end) - x);
+          p.noStroke();
           p.fill(value == null ? C.gazeNone : value ? C.gazeIn : C.gazeOut);
           p.rect(x, g.y + 1, w, g.h - 2);
+          // 색각 이상자·저대비 환경을 위해 '범위 밖' 구간에 사선 해치 패턴 추가
+          if (value === false && w >= 3) {
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(x, g.y + 1, w, g.h - 2);
+            ctx.clip();
+            ctx.strokeStyle = 'rgba(21, 56, 49, 0.34)';
+            ctx.lineWidth = 1.2;
+            const h = g.h - 2;
+            for (let sx = x - h; sx < x + w; sx += 6) {
+              ctx.beginPath();
+              ctx.moveTo(sx, g.y + 1 + h);
+              ctx.lineTo(sx + h, g.y + 1);
+              ctx.stroke();
+            }
+            ctx.restore();
+          }
         }
       }
       band('rate', settings.rateMin, settings.rateMax, 0, rateMax);
@@ -204,9 +223,9 @@ export function createReportChart(parentEl, samples, report, settings, onSeek = 
       rate: '#12715b',
       volume: '#429b82',
       pitch: '#12715b',
-      gazeIn: '#81bba3',
-      gazeOut: '#879b90',
-      gazeNone: '#e1e9e1',
+      gazeIn: '#237c63',
+      gazeOut: '#c9baa4',
+      gazeNone: '#e5eae5',
       band: 'rgba(18, 113, 91, 0.10)',
     };
 
@@ -244,6 +263,22 @@ export function createReportChart(parentEl, samples, report, settings, onSeek = 
         const val = read(s), x = px(s.start), w = Math.max(0.8, px(s.end) - x);
         ctx.fillStyle = val == null ? P.gazeNone : val ? P.gazeIn : P.gazeOut;
         ctx.fillRect(x, g.y + 1, w, g.h - 2);
+        if (val === false && w >= 3) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(x, g.y + 1, w, g.h - 2);
+          ctx.clip();
+          ctx.strokeStyle = 'rgba(21, 56, 49, 0.34)';
+          ctx.lineWidth = 1.2;
+          const h = g.h - 2;
+          for (let sx = x - h; sx < x + w; sx += 6) {
+            ctx.beginPath();
+            ctx.moveTo(sx, g.y + 1 + h);
+            ctx.lineTo(sx + h, g.y + 1);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
       }
     }
 

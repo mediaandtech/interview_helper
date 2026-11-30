@@ -18,8 +18,7 @@ button:disabled { cursor: not-allowed; }
 h1, h2, h3, p { margin: 0; overflow-wrap: break-word; }
 h1, h2, h3 { line-height: 1.3; letter-spacing: -0.03em; }
 :focus-visible { outline: 3px solid var(--ring); outline-offset: 2px; }
-.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
-.skip-link { position: fixed; top: -100px; left: 16px; z-index: 120; padding: 10px 16px; border-radius: var(--radius-pill); background: var(--primary); color: var(--primary-foreground); font-weight: 700; }
+.skip-link { position: fixed; top: -100px; left: 16px; z-index: var(--z-skip); padding: 10px 16px; border-radius: var(--radius-pill); background: var(--primary); color: var(--primary-foreground); font-weight: 700; }
 .skip-link:focus { top: 12px; }
 .ui-icon { flex: none; display: inline-block; vertical-align: middle; }
 
@@ -28,7 +27,7 @@ h1, h2, h3 { line-height: 1.3; letter-spacing: -0.03em; }
   position: fixed;
   inset: 0 auto 0 0;
   width: var(--rail-w);
-  z-index: 40;
+  z-index: var(--z-rail);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -43,7 +42,7 @@ h1, h2, h3 { line-height: 1.3; letter-spacing: -0.03em; }
   place-items: center;
   width: 38px;
   height: 38px;
-  border-radius: 12px;
+  border-radius: var(--radius-sm);
   background: var(--primary);
   color: var(--primary-foreground);
 }
@@ -54,7 +53,7 @@ h1, h2, h3 { line-height: 1.3; letter-spacing: -0.03em; }
   min-height: 48px;
   padding: 6px 2px;
   border: 0;
-  border-radius: 14px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--muted-foreground);
   display: flex;
@@ -75,7 +74,7 @@ h1, h2, h3 { line-height: 1.3; letter-spacing: -0.03em; }
   left: var(--rail-w);
   right: 0;
   height: var(--toolbar-h);
-  z-index: 35;
+  z-index: var(--z-toolbar);
   padding: 0 22px;
   background: color-mix(in srgb, var(--background) 86%, transparent);
   backdrop-filter: blur(14px);
@@ -123,22 +122,18 @@ body[data-screen='practice'] .studio-screen { padding: 12px 16px 14px; gap: 12px
   position: fixed;
   left: calc(var(--rail-w) + 12px);
   bottom: 12px;
-  z-index: 90;
+  z-index: var(--z-debug);
   padding: 8px 10px;
   background: var(--scrim);
   color: var(--live);
   border: 1px solid var(--stage-line);
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   white-space: pre;
   font: 11px/1.5 var(--font-mono);
   pointer-events: none;
 }
 
 /* ── v6 공통 컨트롤 (알약형 버튼 · 둥근 입력 · 웜 포레스트 포커스) ── */
-.stack { display: flex; flex-direction: column; gap: 14px; }
-.compact-stack { gap: 10px; }
-.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.inline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .field { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 .label { display: block; color: var(--foreground); font-size: 13px; font-weight: 700; }
 .hint { color: var(--muted-foreground); font-size: 12px; line-height: 1.55; }
@@ -147,7 +142,7 @@ body[data-screen='practice'] .studio-screen { padding: 12px 16px 14px; gap: 12px
   width: 100%;
   min-height: 42px;
   border: 1px solid var(--input);
-  border-radius: 14px;
+  border-radius: var(--radius-sm);
   padding: 9px 14px;
   color: var(--foreground);
   background: var(--card);
@@ -157,7 +152,8 @@ body[data-screen='practice'] .studio-screen { padding: 12px 16px 14px; gap: 12px
 .select:focus, .textarea:focus {
   border-color: var(--primary);
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--primary) 16%, transparent);
-  outline: none;
+  outline: 2px solid transparent;
+  outline-offset: 1px;
 }
 .select {
   appearance: none;
@@ -284,7 +280,7 @@ body[data-screen='practice'] .studio-screen { padding: 12px 16px 14px; gap: 12px
   gap: 12px;
   padding: 11px 14px;
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: var(--radius-md);
   background: var(--background);
   cursor: pointer;
   transition: border-color var(--dur-fast), background var(--dur-fast);
@@ -335,7 +331,7 @@ body[data-screen='practice'] .studio-screen { padding: 12px 16px 14px; gap: 12px
 dialog.studio-dialog {
   padding: 0;
   border: 1px solid var(--border);
-  border-radius: 24px;
+  border-radius: var(--radius-xl);
   background: var(--card);
   color: var(--foreground);
   width: min(480px, calc(100vw - 28px));
@@ -366,11 +362,11 @@ dialog.studio-dialog::backdrop { background: var(--scrim); backdrop-filter: blur
   position: absolute;
   right: 0;
   top: calc(100% + 6px);
-  z-index: 60;
+  z-index: var(--z-popover);
   min-width: 196px;
   padding: 6px;
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: var(--radius-md);
   background: var(--popover);
   box-shadow: var(--shadow-lg);
   display: flex;
@@ -382,7 +378,7 @@ dialog.studio-dialog::backdrop { background: var(--scrim); backdrop-filter: blur
   text-align: left;
   padding: 9px 12px;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--foreground);
   font-size: 13px;
@@ -454,7 +450,7 @@ dialog.studio-dialog::backdrop { background: var(--scrim); backdrop-filter: blur
   flex-direction: column;
   gap: 18px;
   padding: 26px 28px;
-  border-radius: 26px;
+  border-radius: var(--radius-xl);
   border: 1px solid var(--border);
   background: var(--card);
   box-shadow: var(--shadow-sm);
@@ -477,7 +473,7 @@ dialog.studio-dialog::backdrop { background: var(--scrim); backdrop-filter: blur
   flex-direction: column;
   gap: 12px;
   padding: 16px;
-  border-radius: 18px;
+  border-radius: var(--radius-md);
   border: 1px solid var(--border);
   background: var(--background);
 }
@@ -494,7 +490,7 @@ dialog.studio-dialog::backdrop { background: var(--scrim); backdrop-filter: blur
   position: relative;
   flex: 1;
   min-height: 280px;
-  border-radius: 26px;
+  border-radius: var(--radius-xl);
   overflow: hidden;
   background: var(--video);
   box-shadow: var(--shadow-sm);
@@ -516,6 +512,44 @@ dialog.studio-dialog::backdrop { background: var(--scrim); backdrop-filter: blur
   pointer-events: none;
 }
 
+.preview-guide {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  padding: var(--space-6);
+  text-align: center;
+  color: var(--stage-text);
+  pointer-events: none;
+}
+.preview-guide-icon {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: var(--radius-md);
+  background: var(--stage-raise);
+  border: 1px solid var(--stage-line);
+  color: var(--live);
+}
+.preview-guide b { font-size: var(--fs-body); font-weight: 750; color: var(--stage-text); }
+.preview-guide p { max-width: 360px; font-size: 12px; line-height: 1.5; color: var(--stage-muted); }
+.preview-guide-steps { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2); margin-top: var(--space-1); }
+.preview-guide-steps span {
+  padding: 5px 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--stage-line);
+  background: var(--stage-raise);
+  color: var(--stage-text);
+  font-size: 12px;
+  font-weight: 600;
+}
+.preview-stage:has(.preview[data-ready='true'], .calib-overlay:not([data-phase='idle'])) .preview-guide { display: none; }
+
 /* 어두운 비디오 위 체크리스트 오버레이는 무대 색상으로 고대비 유지 */
 .calib-overlay {
   position: absolute;
@@ -524,7 +558,7 @@ dialog.studio-dialog::backdrop { background: var(--scrim); backdrop-filter: blur
   bottom: 14px;
   z-index: 3;
   padding: 14px 16px;
-  border-radius: 18px;
+  border-radius: var(--radius-md);
   border: 1px solid var(--stage-line);
   background: var(--scrim-strong);
   color: var(--stage-text);
@@ -555,12 +589,12 @@ dialog.studio-dialog::backdrop { background: var(--scrim); backdrop-filter: blur
 .checklist li.active .mark { background: var(--live); color: var(--live-ink); }
 .checklist li.done .mark { background: var(--stage-hover); color: var(--live); border: 1px solid var(--live); }
 .checklist li.fail .mark { background: var(--danger-bg); color: var(--destructive); }
-.checklist li.fail .hint { color: var(--danger-bg); }
+.checklist li.fail .hint { color: var(--cream); font-weight: 600; }
 .quote {
   margin-top: 6px;
   padding: 8px 12px;
   border-left: 3px solid var(--live);
-  border-radius: 0 10px 10px 0;
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
   background: var(--stage-raise);
   font-size: 13px;
   font-weight: 600;
@@ -599,7 +633,6 @@ dialog.studio-dialog::backdrop { background: var(--scrim); backdrop-filter: blur
 
 .inline-field { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .inline-field .label { margin: 0; }
-.panel-divider { height: 1px; background: var(--border); }
 .setup-switches { display: flex; flex-direction: column; gap: 8px; }
 
 /* ── ② 실시간 모니터링 & 정밀 보정 (v6 어두운 딥 포레스트 무대) ── */
@@ -656,7 +689,7 @@ dialog.studio-dialog::backdrop { background: var(--scrim); backdrop-filter: blur
   min-height: 260px;
   min-width: 0;
   background: var(--video);
-  border-radius: 26px;
+  border-radius: var(--radius-xl);
   border: 1px solid var(--border);
   overflow: hidden;
 }
@@ -728,7 +761,7 @@ dialog.studio-dialog::backdrop { background: var(--scrim); backdrop-filter: blur
   min-height: 0;
   display: flex;
   flex-direction: column;
-  border-radius: 22px;
+  border-radius: var(--radius-lg);
   border: 1px solid var(--stage-line);
   background: var(--stage-raise);
   overflow: hidden;
@@ -754,7 +787,7 @@ dialog.studio-dialog::backdrop { background: var(--scrim); backdrop-filter: blur
   gap: 10px;
   overflow-y: auto;
 }
-.metric { padding: 13px 14px; border-radius: 16px; background: var(--stage); border: 1px solid var(--stage-line); }
+.metric { padding: 13px 14px; border-radius: var(--radius-md); background: var(--stage); border: 1px solid var(--stage-line); }
 .metric-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .metric-title { color: var(--stage-muted); font-size: 12px; font-weight: 650; }
 .metric-num { font-size: 22px; font-weight: 800; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; color: var(--stage-text); }
@@ -800,7 +833,7 @@ dialog.studio-dialog::backdrop { background: var(--scrim); backdrop-filter: blur
   justify-content: space-between;
   gap: 16px;
   padding: 12px 18px;
-  border-radius: 22px;
+  border-radius: var(--radius-lg);
   border: 1px solid var(--border);
   background: var(--card);
   flex-wrap: wrap;
@@ -814,14 +847,15 @@ dialog.studio-dialog::backdrop { background: var(--scrim); backdrop-filter: blur
   display: flex;
   flex-direction: column;
   padding: 7px 12px;
-  border-radius: 14px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--border);
   background: var(--background);
   min-width: 108px;
 }
 .kpi-label { font-size: 11px; color: var(--muted-foreground); font-weight: 600; }
 .kpi-pill .stat-value { font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.3; color: var(--foreground); }
-.kpi-pill small { font-size: 10px; color: var(--muted-foreground); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 140px; }
+.kpi-pill[data-empty='true'] .stat-value { font-size: 14px; font-weight: 650; color: var(--muted-foreground); }
+.kpi-pill small { font-size: 11px; line-height: 1.35; color: var(--muted-foreground); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 152px; }
 
 .report-workspace {
   flex: 1;
@@ -841,7 +875,7 @@ dialog.studio-dialog::backdrop { background: var(--scrim); backdrop-filter: blur
   flex: 1 1 0;
   min-height: 180px;
   max-height: 46%;
-  border-radius: 22px;
+  border-radius: var(--radius-lg);
   border: 1px solid var(--stage-line);
   background: var(--video);
   overflow: hidden;
@@ -855,7 +889,7 @@ dialog.studio-dialog::backdrop { background: var(--scrim); backdrop-filter: blur
   flex-direction: column;
   gap: 8px;
   padding: 16px 18px;
-  border-radius: 24px;
+  border-radius: var(--radius-xl);
   border: 1px solid var(--border);
   background: var(--card);
 }
@@ -864,22 +898,21 @@ dialog.studio-dialog::backdrop { background: var(--scrim); backdrop-filter: blur
 .rd-chart-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .rd-chart-legend i { width: 9px; height: 9px; border-radius: 3px; }
 .legend-in { background: var(--chart-3); }
-.legend-out { background: var(--chart-4); }
+.legend-out { background: repeating-linear-gradient(-45deg, var(--chart-4) 0 3px, color-mix(in srgb, var(--foreground) 32%, var(--chart-4)) 3px 4px); }
 .legend-none { background: var(--chart-5); border: 1px solid var(--border); }
 .timeline-clock { font: 800 13px var(--font-mono); color: var(--primary); }
-.chart { position: relative; flex: 1; min-height: 165px; width: 100%; border-radius: 12px; overflow: hidden; }
+.chart { position: relative; flex: 1; min-height: 165px; width: 100%; border-radius: var(--radius-sm); overflow: hidden; }
 .chart canvas { display: block; width: 100% !important; height: 100% !important; }
-.scrub { padding: 4px 10px; border-radius: 12px; background: var(--muted); }
+.scrub { padding: 4px 10px; border-radius: var(--radius-sm); background: var(--muted); }
 .sample-description {
   font-size: 12px;
+  line-height: 1.45;
   color: var(--muted-foreground);
   padding: 6px 12px;
   border-left: 3px solid var(--primary);
-  border-radius: 0 8px 8px 0;
+  border-radius: 0 var(--radius-xs) var(--radius-xs) 0;
   background: var(--background);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
 }
 
 /* 우측 3탭 인스펙터 패널 */
@@ -889,7 +922,7 @@ dialog.studio-dialog::backdrop { background: var(--scrim); backdrop-filter: blur
   display: flex;
   flex-direction: column;
   padding: 14px;
-  border-radius: 24px;
+  border-radius: var(--radius-xl);
   border: 1px solid var(--border);
   background: var(--card);
 }
@@ -906,7 +939,7 @@ dialog.studio-dialog::backdrop { background: var(--scrim); backdrop-filter: blur
   min-width: 0;
   padding: 10px 12px;
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: var(--radius-sm);
   background: var(--background);
   color: var(--foreground);
   text-align: left;
@@ -929,7 +962,7 @@ dialog.studio-dialog::backdrop { background: var(--scrim); backdrop-filter: blur
   justify-content: space-between;
   gap: 8px;
   padding: 6px 10px;
-  border-radius: 12px;
+  border-radius: var(--radius-sm);
   background: var(--background);
   border: 1px solid var(--border);
 }
@@ -940,7 +973,7 @@ dialog.studio-dialog::backdrop { background: var(--scrim); backdrop-filter: blur
 .rd-info-row > span { color: var(--muted-foreground); flex-shrink: 0; }
 .rd-info-row b { text-align: right; font-weight: 650; }
 
-.inspector-details { border: 1px solid var(--border); border-radius: 14px; padding: 10px 14px; background: var(--background); }
+.inspector-details { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px 14px; background: var(--background); }
 .inspector-details > summary { font-size: 12px; font-weight: 650; color: var(--muted-foreground); }
 .inspector-details[open] > summary { color: var(--foreground); margin-bottom: 10px; }
 .intervals { max-height: 240px; overflow: auto; }
@@ -949,13 +982,13 @@ dialog.studio-dialog::backdrop { background: var(--scrim); backdrop-filter: blur
 .table th { padding: 9px 10px; background: var(--muted); color: var(--muted-foreground); font-weight: 700; white-space: nowrap; }
 .table td { padding: 9px 10px; border-bottom: 1px solid var(--border); }
 .stat-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 10px 0; }
-.stat { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 14px; background: var(--background); }
+.stat { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--background); }
 .stat-label, .stat-sub { font-size: 11px; color: var(--muted-foreground); }
 .stat-value { font-size: 18px; font-weight: 800; }
 .saved-note { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; color: var(--muted-foreground); margin-top: 6px; }
-.comparison video { width: 100%; border-radius: 14px; margin: 8px 0; background: var(--video); }
+.comparison video { width: 100%; border-radius: var(--radius-sm); margin: 8px 0; background: var(--video); }
 .empty { display: flex; flex-direction: column; justify-content: center; align-items: center; min-height: 120px; padding: 18px; text-align: center; gap: 6px; }
-.empty h3 { font-size: 14px; }
+.empty h3 { font-size: 14px; font-weight: 700; }
 .empty p { color: var(--muted-foreground); font-size: 12px; }
 .print-note, .print-chart, .print-section-title, .print-doc-header { display: none; }
 
@@ -974,7 +1007,7 @@ dialog.studio-dialog::backdrop { background: var(--scrim); backdrop-filter: blur
   flex-direction: column;
   gap: 12px;
   padding: 18px 20px;
-  border-radius: 24px;
+  border-radius: var(--radius-xl);
   border: 1px solid var(--border);
   background: var(--card);
   overflow-y: auto;
@@ -988,7 +1021,7 @@ dialog.studio-dialog::backdrop { background: var(--scrim); backdrop-filter: blur
   align-items: center;
   justify-content: space-between;
   padding: 12px 14px;
-  border-radius: 16px;
+  border-radius: var(--radius-md);
   background: var(--accent);
   color: var(--accent-foreground);
   font-size: 13px;
@@ -999,12 +1032,12 @@ dialog.studio-dialog::backdrop { background: var(--scrim); backdrop-filter: blur
 .gt-start-actions .btn { flex: 1; }
 .gt-result-box:empty { display: none; }
 .gt-result-box header { margin-bottom: 8px; }
-.gt-result-box header h2 { font-size: 15px; }
+.gt-result-box header h2 { font-size: 15px; font-weight: 750; }
 .gt-result-box header p { font-size: 12px; color: var(--muted-foreground); margin-top: 3px; }
 .gaze-values {
   margin: 0;
   padding: 12px 14px;
-  border-radius: 14px;
+  border-radius: var(--radius-sm);
   background: var(--stage);
   color: var(--live);
   white-space: pre-wrap;
@@ -1051,7 +1084,7 @@ dialog.studio-dialog::backdrop { background: var(--scrim); backdrop-filter: blur
   border-radius: var(--radius-pill);
   background: var(--live);
   color: var(--live-ink);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 800;
   white-space: nowrap;
   pointer-events: none;
@@ -1065,7 +1098,7 @@ dialog.studio-dialog::backdrop { background: var(--scrim); backdrop-filter: blur
   min-width: 150px;
   max-width: 220px;
   padding: 8px 12px;
-  border-radius: 14px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--stage-line);
   background: var(--stage-raise);
   box-shadow: var(--shadow-float);
@@ -1107,17 +1140,29 @@ dialog.studio-dialog::backdrop { background: var(--scrim); backdrop-filter: blur
 .calib-dock .btn[data-variant='outline']:hover:not(:disabled) { background: var(--stage-line); }
 .calib-dock .btn[data-variant='ghost'] { color: var(--stage-muted); }
 .calib-dock .btn[data-variant='ghost']:hover:not(:disabled) { background: var(--stage-hover); color: var(--stage-text); }
-.dock-progress { width: 88px; height: 6px; accent-color: var(--live); }
+.dock-progress {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 96px;
+  height: 7px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--stage-hover);
+  overflow: hidden;
+}
+.dock-progress::-webkit-progress-bar { background: var(--stage-hover); border-radius: var(--radius-pill); }
+.dock-progress::-webkit-progress-value { background: var(--live); border-radius: var(--radius-pill); transition: width var(--dur-fast); }
+.dock-progress::-moz-progress-bar { background: var(--live); border-radius: var(--radius-pill); }
 .dock-hint { font-size: 12px; color: var(--stage-muted); }
 #precise-status { overflow-wrap: anywhere; }
 
 /* 개인화 실시간 3×3 화면 응시 미니 맵 & 프로필 저장 */
-.mini-gaze-map { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; padding: 10px; border-radius: 14px; border: 1px solid var(--border); background: var(--card); }
+.mini-gaze-map { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; padding: 10px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--card); }
 .verify-map { background: var(--card); }
-.mini-lens-bar { text-align: center; padding: 4px 8px; border-radius: var(--radius-pill); border: 1px solid var(--border); background: var(--muted); color: var(--muted-foreground); font-size: 10px; font-weight: 700; transition: background var(--dur-fast), color var(--dur-fast), border-color var(--dur-fast); }
+.mini-lens-bar { text-align: center; padding: 4px 8px; border-radius: var(--radius-pill); border: 1px solid var(--border); background: var(--muted); color: var(--muted-foreground); font-size: 11px; font-weight: 700; transition: background var(--dur-fast), color var(--dur-fast), border-color var(--dur-fast); }
 .mini-lens-bar[data-active='true'] { background: var(--accent); border-color: var(--primary); color: var(--accent-foreground); }
 .mini-grid-3x3 { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 22px); gap: 4px; }
-.mini-cell { border-radius: 6px; background: var(--muted); border: 1px solid var(--border); transition: background var(--dur-fast), border-color var(--dur-fast); }
+.mini-cell { border-radius: var(--radius-xs); background: var(--muted); border: 1px solid var(--border); transition: background var(--dur-fast), border-color var(--dur-fast); }
 .mini-cell[data-active='true'] { background: var(--accent); border-color: var(--primary); }
 .mini-gaze-dot { position: absolute; width: 9px; height: 9px; border-radius: 50%; background: var(--primary); border: 2px solid var(--card); transform: translate(-50%, -50%); pointer-events: none; transition: left 80ms linear, top 80ms linear; }
 .mini-gaze-meta { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 11px; color: var(--muted-foreground); }
@@ -1127,7 +1172,7 @@ dialog.studio-dialog::backdrop { background: var(--scrim); backdrop-filter: blur
 .profile-check input { accent-color: var(--primary); }
 
 /* 리포트 화면 영역별 응시 분포 */
-.zone-breakdown { display: flex; flex-direction: column; gap: 7px; margin-bottom: 12px; padding: 12px 14px; border-radius: 16px; border: 1px solid var(--border); background: var(--background); }
+.zone-breakdown { display: flex; flex-direction: column; gap: 7px; margin-bottom: 12px; padding: 12px 14px; border-radius: var(--radius-md); border: 1px solid var(--border); background: var(--background); }
 .zone-breakdown-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; margin-bottom: 2px; }
 .zone-breakdown-head span { font-size: 11px; color: var(--muted-foreground); }
 .zone-row { display: grid; grid-template-columns: 92px 1fr 78px; align-items: center; gap: 8px; font-size: 12px; }
@@ -1139,8 +1184,9 @@ dialog.studio-dialog::backdrop { background: var(--scrim); backdrop-filter: blur
 /* ── 반응형: 태블릿·모바일 자연 스크롤 전환 및 320px 오버플로우 0 보장 ── */
 @media (max-width: 1023px) {
   body { height: auto; min-height: 100dvh; overflow: auto; }
-  #main-content { height: auto; min-height: 100dvh; }
+  #main-content { height: auto; min-height: 0; }
   .studio-screen { overflow: visible; padding: 14px; }
+  .wizard-viewport { align-content: start; padding-top: 6px; }
   .live-body, .report-workspace, .gaze-workspace { grid-template-columns: 1fr; }
   .preview-stage { min-height: 280px; height: 340px; flex: none; }
   .cam { height: 360px; }
@@ -1164,36 +1210,41 @@ dialog.studio-dialog::backdrop { background: var(--scrim); backdrop-filter: blur
     border-bottom: 1px solid var(--border);
   }
   .studio-brand { margin: 0; }
-  .brand-mark { width: 32px; height: 32px; border-radius: 10px; }
+  .brand-mark { width: 32px; height: 32px; border-radius: var(--radius-sm); }
   .studio-nav { flex-direction: row; width: auto; gap: 4px; }
   .rail-spacer { display: none; }
-  .studio-rail .nav-item { width: auto; min-height: 36px; padding: 4px 10px; flex-direction: row; gap: 5px; }
+  .studio-rail .nav-item { width: auto; min-height: var(--touch-min); padding: 4px 10px; flex-direction: row; gap: 5px; }
   .workspace-toolbar {
     position: static;
     left: 0;
     height: auto;
-    min-height: 46px;
-    padding: 8px 12px;
+    min-height: 0;
+    padding: 4px 10px;
+    justify-content: flex-end;
     flex-wrap: wrap;
     gap: 8px;
   }
-  .workspace-app, .workspace-breadcrumb .sep { display: none; }
-  #topbar-right { flex-wrap: wrap; gap: 6px; }
+  .workspace-breadcrumb { display: none; }
+  #topbar-right { width: 100%; justify-content: flex-end; flex-wrap: wrap; gap: 6px; }
   #main-content { margin-left: 0; padding-top: 0; }
+  .icon-btn { min-width: var(--touch-min); min-height: var(--touch-min); }
+  .btn, .btn[data-size='sm'] { min-height: var(--touch-min); }
+  .tabs > nav[role='tablist'] > [role='tab'] { min-height: var(--touch-min); }
   .studio-screen { padding: 10px; gap: 10px; }
-  .wizard-stepper { gap: 4px; flex-wrap: wrap; }
+  .wizard-stepper { width: 100%; justify-content: space-between; gap: 4px; flex-wrap: wrap; }
   .stepper-line { display: none; }
-  .stepper-item { padding: 5px 9px; font-size: 11px; }
-  .wizard-card { padding: 18px 16px; gap: 14px; border-radius: 20px; }
+  .stepper-item { flex: 1 1 auto; justify-content: center; min-height: 40px; padding: 6px 8px; font-size: 11px; gap: 5px; }
+  .wizard-card { padding: 18px 16px; gap: 14px; border-radius: var(--radius-lg); }
   .wizard-foot { flex-wrap: wrap; }
-  .preview-stage { height: 260px; min-height: 220px; border-radius: 20px; }
-  .device-bar { padding: 8px 10px; border-radius: 18px; }
-  .session-control { flex-wrap: wrap; gap: 10px; padding: 12px 14px; border-radius: 22px; }
+  .preview-stage { height: 260px; min-height: 220px; border-radius: var(--radius-lg); }
+  .device-bar { padding: 8px 10px; border-radius: var(--radius-md); }
+  .session-control { flex-wrap: wrap; gap: 10px; padding: 12px 14px; border-radius: var(--radius-lg); }
   .report-strip { padding: 12px; gap: 10px; }
   .report-kpi-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
+  .report-kpi-row > .kpi-pill:last-child:nth-child(odd) { grid-column: 1 / -1; }
   .kpi-pill { min-width: 0; }
+  .kpi-pill small { white-space: normal; max-width: none; }
   .sample-description { white-space: normal; }
-  .row2 { grid-template-columns: 1fr; }
   #debug { left: 8px; }
 }
 
@@ -1216,9 +1267,9 @@ dialog.studio-dialog::backdrop { background: var(--scrim); backdrop-filter: blur
     --foreground: #153831;
     --muted-foreground: #54665f;
     --chart-1: #12715b;
-    --chart-3: #81bba3;
-    --chart-4: #879b90;
-    --chart-5: #e1e9e1;
+    --chart-3: #237c63;
+    --chart-4: #c9baa4;
+    --chart-5: #e5eae5;
   }
   * {
     print-color-adjust: exact !important;

@@ -35,10 +35,10 @@ function finish() {
   $('gt-phase').textContent='확인용 표본 수집 완료';$('gt-start').hidden=false;$('gt-start').textContent='다시 점검';
   st.progress.update(1,'idle');
   const rows=st.results.map(r=>`<tr><td>${esc(r.title)}${r.skipped?' (건너뜀)':''}</td><td>${r.skipped?'—':pct(r.blend.matchPct)}</td><td>${r.skipped?'—':r.iris.usedIris?pct(r.iris.matchPct):'홍채 기준 없음'}</td><td>${r.skipped?'—':pct(r.unknownPct)}</td><td>${r.firstMatchSec==null?'—':r.firstMatchSec.toFixed(2)+'초'}</td></tr>`);
-  $('gt-result').innerHTML=`<header><h2>같은 표본으로 두 방식 비교</h2><p>일치 비율은 측정 시간 전체를 분모로 사용합니다. 첫 일치 시간에는 사용자 반응과 평활화 지연이 포함됩니다.</p></header><section class="stack">
+  $('gt-result').innerHTML=`<header><h2>같은 표본으로 두 방식 비교</h2><p>일치 비율은 측정 시간 전체를 분모로 사용합니다. 첫 일치 시간에는 사용자 반응과 평활화 지연이 포함됩니다.</p></header><section class="flex flex-col gap-3.5">
     <div class="intervals">${dataTable({columns:['안내 동작','기본 일치','홍채 일치','선택 방식 미측정','시작→첫 일치'],rowsHtml:rows})}</div>
     <p class="hint">눈 감김·가림 확인은 시선 미측정 비율이 높을 수 있습니다. 보정값을 이 표본으로 다시 학습하거나 계산 방식을 자동 선택하지 않습니다. 손 가림은 영상 추정이라 확정적으로 감지되지 않을 수 있습니다.</p>
-    <div class="inline">${button({label:'기본 방식 사용',id:'gt-use-blend',variant:'outline'})}${button({label:'홍채 방식 사용 · 실험',id:'gt-use-iris',variant:'outline',attrs:Object.keys(st.calib?.iris0??{}).length?'':'disabled'})}${button({label:'결과 다운로드',id:'gt-export',variant:'outline'})}</div><p id="gt-selected" class="hint" role="status"></p></section>`;
+    <div class="flex flex-wrap items-center gap-2">${button({label:'기본 방식 사용',id:'gt-use-blend',variant:'outline'})}${button({label:'홍채 방식 사용 · 실험',id:'gt-use-iris',variant:'outline',attrs:Object.keys(st.calib?.iris0??{}).length?'':'disabled'})}${button({label:'결과 다운로드',id:'gt-export',variant:'outline'})}</div><p id="gt-selected" class="hint" role="status"></p></section>`;
   const choose=method=>{app.settings={...app.settings,eyeMethod:method};$('gt-selected').textContent=`다음 모니터링의 계산 방식: ${method==='iris'?'홍채 방식(실험)':'기본 방식'}. 시작 전 준비 확인을 다시 진행하세요.`;};
   $('gt-use-blend').onclick=()=>choose('blendshape');$('gt-use-iris').onclick=()=>choose('iris');
   $('gt-export').onclick=()=>{

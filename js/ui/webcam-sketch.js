@@ -70,7 +70,7 @@ export function createWebcamSketch(parentEl, getState) {
         ctx.save(); ctx.translate(p.width, 0); ctx.scale(-1, 1);
         ctx.drawImage(v, fit.x, fit.y, fit.w, fit.h);
         ctx.restore();
-      } else if (!st.demo) {
+      } else if (!st.demo && !parentEl.parentElement?.querySelector('.preview-guide')) {
         p.noStroke(); p.fill(THEME.stageMuted); p.textAlign(p.CENTER, p.CENTER); p.textSize(13);
         p.text('카메라를 켜면 여기에 내 모습이 표시됩니다', p.width / 2, p.height / 2);
       }
