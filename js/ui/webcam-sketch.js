@@ -71,7 +71,7 @@ export function createWebcamSketch(parentEl, getState) {
         ctx.drawImage(v, fit.x, fit.y, fit.w, fit.h);
         ctx.restore();
       } else if (!st.demo) {
-        p.noStroke(); p.fill(THEME.mutedText); p.textAlign(p.CENTER, p.CENTER); p.textSize(13);
+        p.noStroke(); p.fill(THEME.stageMuted); p.textAlign(p.CENTER, p.CENTER); p.textSize(13);
         p.text('카메라를 켜면 여기에 내 모습이 표시됩니다', p.width / 2, p.height / 2);
       }
 
@@ -85,19 +85,19 @@ export function createWebcamSketch(parentEl, getState) {
         for (let i = 0; i < lm.length; i += st.demo ? 1 : 4) p.circle(X(lm[i]), Y(lm[i]), st.demo ? 3 : 2);
 
         const L = Math.min(p.width, p.height);
-        // 고개: 코에서 굵은 화살표(정면이면 작은 초록 원)
+        // 고개: 코에서 굵은 화살표(정면이면 작은 민트 원)
         const nx = X(lm[NOSE]), ny = Y(lm[NOSE]);
         if (st.head && !st.head.ok) arrow(nx, ny, st.head.dir, L * 0.13, 4, col);
-        else { p.noFill(); p.stroke(st.neutral ? THEME.accent : STATUS_COLORS.ok); p.strokeWeight(2); p.circle(nx, ny, 12); }
+        else { p.noFill(); p.stroke(st.neutral ? THEME.live : STATUS_COLORS.ok); p.strokeWeight(2); p.circle(nx, ny, 12); }
         // 눈: 두 눈동자에서 가는 화살표(고개와 구분되는 색)
         if (st.eye && !st.eye.ok && lm[IRIS[0]] && lm[IRIS[1]]) {
-          for (const i of IRIS) arrow(X(lm[i]), Y(lm[i]), st.eye.dir, L * 0.05, 2, THEME.accent);
+          for (const i of IRIS) arrow(X(lm[i]), Y(lm[i]), st.eye.dir, L * 0.05, 2, THEME.live);
         }
       }
       if (st.demo) {
-        p.noStroke(); p.fill(THEME.accent); p.textAlign(p.CENTER, p.BOTTOM); p.textSize(16); p.textStyle(p.BOLD);
+        p.noStroke(); p.fill(THEME.live); p.textAlign(p.CENTER, p.BOTTOM); p.textSize(16); p.textStyle(p.BOLD);
         p.text('데모 모드 · 가상 얼굴입니다', p.width / 2, p.height - 34);
-        p.fill(THEME.mutedText); p.textSize(12); p.textStyle(p.NORMAL);
+        p.fill(THEME.stageMuted); p.textSize(12); p.textStyle(p.NORMAL);
         p.text(st.demoHint ?? '내 얼굴로 연습하려면 아래쪽 [실제 카메라로 전환]을 누르세요', p.width / 2, p.height - 14);
       }
       if (st.grid !== undefined) drawGrid(st.grid);

@@ -104,16 +104,18 @@ export const UI = {
 
 /** 디자인 토큰 — css/tokens.css 의 :root 값과 같아야 합니다(p5 그림용). tests/tokens.test.js 가 확인 */
 export const THEME = {
-  bg: '#11141a',
-  card: '#181c24',
-  muted: '#222733',      // 면(배지·트랙)
-  border: '#2c3344',
-  text: '#eef2f8',
-  mutedText: '#94a0b8',  // 보조 글자
-  video: '#080a0e',
-  accent: '#60a5fa',     // 눈 방향 화살표·데모 안내 (= --chart-1)
-  tooltipBg: '#0c0e12',
-  tooltipSub: '#93c5fd',
+  bg: '#f4f3ee',
+  card: '#ffffff',
+  muted: '#edf1ec',      // 면(배지·트랙)
+  border: '#dce3dc',
+  text: '#153831',
+  mutedText: '#54665f',  // 보조 글자
+  video: '#0c1613',
+  accent: '#12715b',     // 밝은 면 위의 강조색 (= --chart-1)
+  live: '#6ee7b7',       // 어두운 무대(카메라 화면) 위의 강조색 (= --live)
+  stageMuted: '#96aea4', // 무대 위 보조 글자 (= --stage-muted)
+  tooltipBg: '#10241f',
+  tooltipSub: '#d3f1de',
 };
 
 /** 상태색 — 시선 인식 테스트(장치 점검) 화면에서만 사용. 측정값 화면은 중립 */
@@ -126,12 +128,12 @@ export const STATUS_COLORS = {
 
 /** 그래프 색 (= tokens.css --chart-*) */
 export const SERIES_COLORS = {
-  rate: '#60a5fa',
-  volume: '#38bdf8',
-  pitch: '#60a5fa',
-  gazeIn: '#818cf8',
-  gazeOut: '#475569',
-  gazeNone: '#222733',
-  yaw: '#818cf8',
-  pitchAngle: '#38bdf8',
+  rate: '#12715b',
+  volume: '#429b82',
+  pitch: '#12715b',
+  gazeIn: '#81bba3',
+  gazeOut: '#879b90',
+  gazeNone: '#e1e9e1',
+  yaw: '#8bbba3',
+  pitchAngle: '#337b65',
 };

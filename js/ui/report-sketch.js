@@ -15,7 +15,7 @@ const C = {
   gazeIn: SERIES_COLORS.gazeIn,
   gazeOut: SERIES_COLORS.gazeOut,
   gazeNone: SERIES_COLORS.gazeNone,
-  band: 'rgba(96,165,250,0.14)',
+  band: 'rgba(18,113,91,0.10)',
 };
 const LANES = [
   { key: 'gaze', label: '시선', h: 0.6 },
@@ -84,7 +84,7 @@ export function createReportChart(parentEl, samples, report, settings, onSeek = 
       for (const l of lanes) {
         p.noStroke(); p.fill(C.muted); p.textSize(11); p.textAlign(p.RIGHT, p.CENTER);
         p.text(l.label, LEFT - 8, l.y + l.h / 2);
-        p.fill(l.key === 'gaze' || l.key === 'head' || l.key === 'eye' ? THEME.muted : THEME.bg);
+        p.fill(l.key === 'gaze' || l.key === 'head' || l.key === 'eye' ? THEME.muted : THEME.card);
         p.rect(LEFT, l.y, p.width - LEFT - RIGHT, l.h, 4);
         p.stroke(THEME.border); p.strokeWeight(1); p.noFill(); p.rect(LEFT, l.y, p.width - LEFT - RIGHT, l.h, 4);
       }
@@ -176,7 +176,7 @@ export function createReportChart(parentEl, samples, report, settings, onSeek = 
       p.stroke(THEME.border); p.strokeWeight(1); p.noFill(); p.rect(x, y, w, h, 8);
       p.noStroke();
       lines.forEach((l, i) => {
-        p.fill(i === 2 ? THEME.tooltipSub : THEME.text);
+        p.fill(i === 2 ? THEME.tooltipSub : THEME.card);
         p.text(l, x + 9, y + 6 + i * 17, w - 18);
       });
     };
@@ -196,18 +196,18 @@ export function createReportChart(parentEl, samples, report, settings, onSeek = 
 
     const P = {
       bg: '#ffffff',
-      track: '#f8fafc',
-      gazeTrack: '#f1f5f9',
-      border: '#d1d5db',
-      grid: '#e5e7eb',
-      label: '#374151',
-      rate: '#2563eb',
-      volume: '#0284c7',
-      pitch: '#1d4ed8',
-      gazeIn: '#6366f1',
-      gazeOut: '#94a3b8',
-      gazeNone: '#e5e7eb',
-      band: 'rgba(37, 99, 235, 0.10)',
+      track: '#ffffff',
+      gazeTrack: '#edf1ec',
+      border: '#dce3dc',
+      grid: '#e5ece6',
+      label: '#54665f',
+      rate: '#12715b',
+      volume: '#429b82',
+      pitch: '#12715b',
+      gazeIn: '#81bba3',
+      gazeOut: '#879b90',
+      gazeNone: '#e1e9e1',
+      band: 'rgba(18, 113, 91, 0.10)',
     };
 
     ctx.fillStyle = P.bg;
