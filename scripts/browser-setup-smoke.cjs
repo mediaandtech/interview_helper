@@ -11,6 +11,9 @@ const {launchBrowser,artifactPath}=require('./browser-support.cjs');
   page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
   await page.addInitScript(()=>{
    window.mediaMode='deny';
+   navigator.mediaDevices.enumerateDevices=async()=>[
+    {kind:'videoinput',deviceId:'cam-1',label:'Camera 1'},{kind:'videoinput',deviceId:'cam-2',label:'Camera 2'},
+    {kind:'audioinput',deviceId:'mic-1',label:'Mic 1'},{kind:'audioinput',deviceId:'mic-2',label:'Mic 2'}];
    navigator.mediaDevices.getUserMedia=async(c)=>{
     if(window.mediaMode==='deny') throw new DOMException('denied','NotAllowedError');
     if(c.video) throw new DOMException('no camera','NotFoundError');
@@ -88,7 +91,22 @@ const {launchBrowser,artifactPath}=require('./browser-support.cjs');
   await page.waitForFunction(()=>window.gazeCalls.length===1);
   const gazeDevice=await page.evaluate(()=>window.gazeCalls[0]?.deviceId);
   if(gazeDevice!=='cam-2') throw Error('gaze check ignored the selected camera: '+gazeDevice);
-  console.log(JSON.stringify({errors,completed:'IME composition, caret, rapid step switching, reduced motion, permission denied, mic-only, input retention, dialog focus restore, track cleanup, gaze check camera'}));
+  // 8) 장치 선택은 시선 점검에 다녀와도 유지
+  await page.evaluate(()=>app.go('setup'));
+  await page.locator('#step-next-1').click();
+  await page.locator('#calib-run').click();
+  await page.locator('#calib-run:not([aria-busy])').waitFor({timeout:15000});
+  await page.locator('#select-mic').selectOption('mic-2');
+  await page.locator('#calib-run:not([aria-busy])').waitFor({timeout:15000});
+  await page.locator('#gaze-test').click();
+  await page.locator('#gt-start').waitFor();
+  const kept=await page.evaluate(()=>app.settings?.micDeviceId);
+  if(kept!=='mic-2') throw Error('mic choice dropped when visiting gaze check: '+kept);
+  await page.locator('#gt-exit').click();
+  await page.locator('#step-next-1').click();
+  const shown=await page.locator('#select-mic').inputValue().catch(()=>null);
+  if(shown!=='mic-2') throw Error('mic select reset after returning: '+shown);
+  console.log(JSON.stringify({errors,completed:'IME composition, caret, rapid step switching, reduced motion, permission denied, mic-only, input retention, dialog focus restore, track cleanup, gaze check camera, device choice kept across gaze check'}));
  } finally {await browser.close();}
  if(errors.length)process.exitCode=1;
 })().catch(e=>{console.error(e);process.exit(1);});

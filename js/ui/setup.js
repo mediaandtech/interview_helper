@@ -85,6 +85,9 @@ function readForm() {
   };
 }
 
+/** 사용자가 고른 카메라·마이크(다른 화면에 다녀와도 유지) */
+const deviceChoice = () => ({ camDeviceId: ctl.camDeviceId, micDeviceId: ctl.micDeviceId });
+
 function setStep(name, state, hint = '') {
   const steps = { ...store.get().steps, [name]: { state, hint } };
   store.set({ steps });
@@ -127,7 +130,7 @@ function startQuickTest() {
   app.testMode = true;
   app.sensors = { audio: createDemoAudio(), gaze: createDemoGaze() };
   const form = readForm();
-  app.settings = { ...form, calib: { ...DEMO_CALIB, gazeLimits: form.gazeLimits } };
+  app.settings = { ...form, ...deviceChoice(), calib: { ...DEMO_CALIB, gazeLimits: form.gazeLimits } };
   app.go('practice');
 }
 
@@ -317,8 +320,7 @@ function startMonitoring() {
   const form = readForm();
   app.settings = {
     ...form,
-    camDeviceId: ctl.camDeviceId,
-    micDeviceId: ctl.micDeviceId,
+    ...deviceChoice(),
     calib: {
       ...c, gazeLimits: form.gazeLimits, eyeMethod: form.eyeMethod,
       baseDb: app.sensors.audio ? c.baseDb : null, baseHz: c.baseHz,
@@ -505,9 +507,9 @@ export function enter(appRef, payload = {}) {
     if (!store) return;
     const form = readForm();
     if (dest === 'gazetest') {
-      app.settings = { ...form, calib: ctl.calib.yaw0 != null ? { ...structuredClone(ctl.calib), gazeLimits: form.gazeLimits } : null };
+      app.settings = { ...form, ...deviceChoice(), calib: ctl.calib.yaw0 != null ? { ...structuredClone(ctl.calib), gazeLimits: form.gazeLimits } : null };
     } else if (dest === 'report') {
-      app.settings = { ...app.settings, ...form };
+      app.settings = { ...app.settings, ...form, ...deviceChoice() };
     }
   };
 
