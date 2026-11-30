@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildReview, nearestSample, observedSegments } from '../js/analysis/review.js';
+import { buildReview, nearestSample, observedSegments, intervalCategory, parseImportedReview } from '../js/analysis/review.js';
 import { analyzeGaze } from '../js/analysis/gaze-logic.js';
 import { escapeHtml } from '../js/util/html.js';
 const settings = { rateMin:260, rateMax:320 };
@@ -54,4 +54,102 @@ test('volume spread is weighted std of spoken deltaDb', () => {
 test('volume spread is null without speech', () => {
   const r=buildReview([{t:0,speaking:false,deltaDb:-5},{t:.1,speaking:false,deltaDb:4}],settings,.2);
   assert.equal(r.volumeStdDb,null);
+});
+test('intervalCategory classifies gaze, rate, and volume labels', () => {
+  assert.equal(intervalCategory('정면 참고 범위 밖'), 'gaze');
+  assert.equal(intervalCategory('얼굴 검출 안 됨'), 'gaze');
+  assert.equal(intervalCategory('속도 참고 범위 위'), 'rate');
+  assert.equal(intervalCategory('기준 대비 음량 낮음'), 'volume');
+});
+test('parseImportedReview validates and restores exported review JSON', () => {
+  assert.equal(parseImportedReview('not-json').ok, false);
+  assert.equal(parseImportedReview('{}').ok, false);
+  const exported = JSON.stringify({
+    id: 'abc-1',
+    date: '2026-11-30',
+    settings: { question: '지원 동기', durationSec: 90, rateMin: 250, rateMax: 310 },
+    samples: [{ t: 0, frontal: true, rate: 280, speaking: true, deltaDb: 1 }, { t: 0.5, frontal: false, rate: 340, speaking: true, deltaDb: 2 }],
+    review: { durationSec: 2 },
+    reflection: '다음엔 천천히',
+    markers: [{ t: 0.5, text: '여기 확인' }],
+  });
+  const res = parseImportedReview(exported);
+  assert.equal(res.ok, true);
+  assert.equal(res.session.settings.question, '지원 동기');
+  assert.equal(res.session.reflection, '다음엔 천천히');
+  assert.equal(res.session.markers.length, 1);
+  assert.equal(res.session.review.durationSec, 2);
+  assert.equal(res.session.imported, true);
+});
+
+test('parseImportedReview coerces malformed sample, gaze-frame and calib fields instead of crashing later', () => {
+  const res = parseImportedReview(JSON.stringify({
+    settings: { question: 'q', calib: { kind: 5, validation: {}, screenModel: 'x' } },
+    samples: [
+      { t: 0, gazeFrames: [null, { t: 'x' }, { t: 0.1, frontal: 'yes', dir: 3, irisDist: 'abc', head: 'left', screen: { zone: 5 } }] },
+      { t: 0.2, rate: '300', deltaDb: 'loud', hz: {}, speaking: 'true', frontal: 1 },
+    ],
+  }));
+  assert.equal(res.ok, true);
+  const [first, second] = res.session.samples;
+  assert.equal(first.gazeFrames.length, 1);
+  const frame = first.gazeFrames[0];
+  assert.equal(frame.frontal, null);
+  assert.equal(frame.dir, null);
+  assert.equal(frame.irisDist, null);
+  assert.equal(frame.head, null);
+  assert.equal(frame.screen, null);
+  assert.equal(second.rate, 300);
+  assert.equal(second.deltaDb, null);
+  assert.equal(second.hz, null);
+  assert.equal(second.speaking, false);
+  assert.equal(second.frontal, null);
+  const calib = res.session.settings.calib;
+  assert.equal(calib.validation, undefined);
+  assert.equal(calib.screenModel, undefined);
+  assert.equal(calib.kind, undefined);
+});
+
+test('parseImportedReview returns an error instead of throwing on unexpected data', () => {
+  const hostile = { settings: {}, samples: [{ get t() { throw new Error('boom'); } }] };
+  const res = parseImportedReview(hostile);
+  assert.equal(res.ok, false);
+  assert.match(res.error, /불러오지 못했습니다/);
+});
+
+test('a well-formed export round-trips through import with the same review summary', () => {
+  const frame = (t, frontal, zone) => ({ t, frontal, dir: frontal ? 'front' : 'left', head: { dir: 'front', ok: true }, eye: { dir: frontal ? 'front' : 'left', ok: frontal, source: 'both' },
+    screen: zone ? { zone, zoneLabel: zone, x: 0.2, y: 0.3, isLens: false, irisDist: 0.1, cell: { col: -1, row: -1 } } : null, irisDist: 0.12,
+    blend: { dir: 'front', frontal: true }, iris: { dir: frontal ? 'front' : 'left', frontal } });
+  const samples = Array.from({ length: 30 }, (_, i) => ({
+    t: i * 0.1, frontal: i % 3 !== 0, dir: 'front', speaking: i % 4 !== 0, db: -30, deltaDb: (i % 5) - 2, hz: 150 + i, rate: 250 + i * 3,
+    gazeFrames: [frame(i * 0.1, i % 3 !== 0, i % 2 ? 'top-left' : 'center'), frame(i * 0.1 + 0.05, true, 'center')],
+  }));
+  const settings = { question: 'q', durationSec: 60, rateMin: 260, rateMax: 320, calib: { kind: 'precise', validation: { meanError: 0.05, zoneMatchPct: 80 }, screenModel: { usable: true, targetCount: 10 } } };
+  const original = buildReview(samples, settings, 3);
+  const res = parseImportedReview(JSON.stringify({ id: 'x', settings, samples, review: { durationSec: 3 } }));
+  assert.equal(res.ok, true);
+  const r = res.session.review;
+  for (const k of ['frontalPct', 'avgRate', 'avgDeltaDb', 'volumeStdDb', 'pitchSt', 'avgIrisDist', 'gazeUnknownSec']) assert.deepEqual(r[k], original[k], k);
+  assert.deepEqual(r.gazeZones, original.gazeZones);
+  assert.deepEqual(r.intervals, original.intervals);
+  assert.equal(res.session.settings.calib.validation.zoneMatchPct, 80);
+  assert.equal(res.session.settings.calib.screenModel.targetCount, 10);
+});
+
+test('each import gets its own session id so re-importing an exported file never collides', () => {
+  const json = JSON.stringify({ id: 'session-1', settings: {}, samples: [{ t: 0 }] });
+  const a = parseImportedReview(json).session, b = parseImportedReview(json).session;
+  assert.notEqual(a.id, 'session-1');
+  assert.notEqual(a.id, b.id);
+  assert.equal(a.sourceId, 'session-1');
+});
+
+test('import keeps demo/test flags from the exported file', () => {
+  const res = parseImportedReview(JSON.stringify({ settings: {}, samples: [{ t: 0 }], demo: true, testMode: true }));
+  assert.equal(res.session.demo, true);
+  assert.equal(res.session.testMode, true);
+  const real = parseImportedReview(JSON.stringify({ settings: {}, samples: [{ t: 0 }] }));
+  assert.equal(real.session.demo, false);
+  assert.equal(real.session.testMode, false);
 });

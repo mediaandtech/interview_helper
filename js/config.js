@@ -104,18 +104,18 @@ export const UI = {
 
 /** 디자인 토큰 — css/tokens.css 의 :root 값과 같아야 합니다(p5 그림용). tests/tokens.test.js 가 확인 */
 export const THEME = {
-  bg: '#f4f3ee',
+  bg: '#f6f8f9',
   card: '#ffffff',
-  muted: '#edf1ec',      // 면(배지·트랙)
-  border: '#dce3dc',
-  text: '#153831',
-  mutedText: '#54665f',  // 보조 글자
-  video: '#0c1613',
-  accent: '#12715b',     // 밝은 면 위의 강조색 (= --chart-1)
-  live: '#6ee7b7',       // 어두운 무대(카메라 화면) 위의 강조색 (= --live)
-  stageMuted: '#96aea4', // 무대 위 보조 글자 (= --stage-muted)
-  tooltipBg: '#10241f',
-  tooltipSub: '#d3f1de',
+  muted: '#eef2f4',      // 면(배지·트랙)
+  border: '#dde4e8',
+  text: '#142129',
+  mutedText: '#52606a',  // 보조 글자
+  video: '#0e1114',
+  accent: '#0a6b70',     // 밝은 면 위의 강조색 (= --chart-1)
+  live: '#5eead4',       // 어두운 무대(카메라 화면) 위의 강조색 (= --live)
+  stageMuted: '#a2adb7', // 무대 위 보조 글자 (= --stage-muted)
+  tooltipBg: '#142129',
+  tooltipSub: '#d4efed',
 };
 
 /** 상태색 — 시선 인식 테스트(장치 점검) 화면에서만 사용. 측정값 화면은 중립 */
@@ -128,12 +128,12 @@ export const STATUS_COLORS = {
 
 /** 그래프 색 (= tokens.css --chart-*) */
 export const SERIES_COLORS = {
-  rate: '#12715b',
-  volume: '#429b82',
-  pitch: '#12715b',
-  gazeIn: '#237c63',
-  gazeOut: '#c9baa4',
-  gazeNone: '#e5eae5',
-  yaw: '#237c63',
-  pitchAngle: '#337b65',
+  rate: '#0a6b70',
+  volume: '#3f9ea3',
+  pitch: '#0a6b70',
+  gazeIn: '#1f7f84',
+  gazeOut: '#c9c2d9',
+  gazeNone: '#e7ecef',
+  yaw: '#1f7f84',
+  pitchAngle: '#3a7f8a',
 };

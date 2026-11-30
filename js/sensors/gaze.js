@@ -1,12 +1,16 @@
 // 웹캠 + MediaPipe Face Landmarker → 측정 프레임(고개 각도, 눈별 상태, 홍채 위치, 제외 사유)
-import { FilesetResolver, FaceLandmarker } from '../../vendor/mediapipe/vision_bundle.mjs';
 import { createGazeFrameBuilder, frameFreshness } from '../analysis/gaze-frame.js';
 import { mediaErrorReason } from './audio.js';
 
-const WASM = new URL('../../vendor/mediapipe/wasm', import.meta.url).href;
-const MODEL = new URL('../../vendor/mediapipe/face_landmarker.task', import.meta.url).href;
+// MediaPipe 자산은 public/vendor 에서 번들 없이 제공됩니다. 문서 기준 상대 경로라 하위 경로 배포에서도 동작합니다.
+const vendorUrl = (path) => new URL(`vendor/mediapipe/${path}`, document.baseURI).href;
+let visionModule = null;
+const loadVision = () => (visionModule ??= import(/* @vite-ignore */ vendorUrl('vision_bundle.mjs')).catch((err) => { visionModule = null; throw err; }));
 
 async function createLandmarker(delegate) {
+  const { FilesetResolver, FaceLandmarker } = await loadVision();
+  const WASM = vendorUrl('wasm');
+  const MODEL = vendorUrl('face_landmarker.task');
   const fileset = await FilesetResolver.forVisionTasks(WASM);
   return FaceLandmarker.createFromOptions(fileset, {
     baseOptions: { modelAssetPath: MODEL, delegate },
@@ -25,12 +29,12 @@ async function createLandmarker(delegate) {
  *   - quality.reason: null | 'no-face' | 'stale'(영상 정지) | 'no-video' | 'detect-error'
  * 실패하면 'denied' | 'nodevice' | 'busy' | 'error' | 'model' 로 reject
  */
-export async function initGaze() {
+export async function initGaze({ deviceId } = {}) {
   let stream;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({
-      video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' },
-    });
+    const video = { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' };
+    if (deviceId) video.deviceId = { ideal: deviceId };
+    stream = await navigator.mediaDevices.getUserMedia({ video });
   } catch (err) {
     const r = mediaErrorReason(err);
     throw r;

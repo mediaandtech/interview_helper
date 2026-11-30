@@ -10,9 +10,8 @@ const {launchBrowser}=require('./browser-support.cjs');
   await page.getByRole('tab', { name: '메모' }).click();
   await page.locator('#marker-note').fill('인쇄될 시점 마커');
   await page.locator('#add-marker').click();
-  await page.getByRole('tab', { name: '전체 메모' }).click();
   await page.locator('#reflection').fill('인쇄될 전체 메모');
-  await page.getByRole('tab', { name: '현재 위치' }).click();   // 전체 메모 패널을 다시 숨김
+  await page.getByRole('tab', { name: /주목 구간/ }).click();   // 메모 패널을 다시 숨김
   // beforeprint 없이도 사전 생성된 차트·숨김 탭이 즉시 출력 가능해야 함
   await page.emulateMedia({ media: 'print' });
   const preBeforeprint = await page.evaluate(() => ({

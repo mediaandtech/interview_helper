@@ -14,12 +14,12 @@ export function mediaErrorReason(err) {
  * @returns {Promise<{ read(baseDb:number|null): {db:number, speaking:boolean, hz:number|null}, stop():void, stream: MediaStream }>}
  * 실패하면 'denied' | 'nodevice' | 'busy' | 'error' 로 reject
  */
-export async function startAudio() {
+export async function startAudio({ deviceId } = {}) {
   let stream;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
-    });
+    const audio = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
+    if (deviceId) audio.deviceId = { ideal: deviceId };
+    stream = await navigator.mediaDevices.getUserMedia({ audio });
   } catch (err) {
     throw mediaErrorReason(err);
   }

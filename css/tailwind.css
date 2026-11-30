@@ -14,7 +14,7 @@
 
 @source "../index.html";
 @source "../styleguide.html";
-@source "../js";
+@source "../js";  /* .js 와 .jsx 컴포넌트 모두 검색 */
 
 @theme inline {
   /* ── Surface & Brand (밝은 웜 크림·화이트 면 / 다크 무대에서는 컨텍스트 변수로 자동 전환) ── */
@@ -57,7 +57,7 @@
   --color-chart-4: var(--chart-4);
   --color-chart-5: var(--chart-5);
 
-  /* ── Stage Surface (어두운 딥 포레스트 통화·카메라·정밀 보정 무대) ── */
+  /* ── Stage Surface (잉크 차콜 실시간·카메라·정밀 보정 무대) ── */
   --color-video: var(--video);
   --color-stage: var(--stage);
   --color-stage-raise: var(--stage-raise);
@@ -67,6 +67,11 @@
   --color-stage-muted: var(--stage-muted);
   --color-live: var(--live);
   --color-live-ink: var(--live-ink);
+
+  /* ── Material washes (준비 화면 배경 전용, 데이터 색과 혼용 금지) ── */
+  --color-wash-mint: var(--wash-mint);
+  --color-wash-cyan: var(--wash-cyan);
+  --color-wash-lilac: var(--wash-lilac);
 
   /* ── Auxiliary Accents ── */
   --color-cream: var(--cream);
@@ -81,7 +86,7 @@
   --text-stat: var(--fs-stat);
   --text-clock: var(--fs-clock);
 
-  /* ── Radius Scale (표준 6단계: xs 8 · control 12 · surface 16 · card 20 · stage 26 · pill 999) ── */
+  /* ── Radius Scale (역할별: xs 8 · control 10 · surface 16 · card 18 · stage 22 · pill 999) ── */
   --radius-control: var(--radius-sm);
   --radius-surface: var(--radius-md);
   --radius-card: var(--radius-lg);
@@ -102,7 +107,7 @@
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --radius-xs: 8px;
   --radius-pill: 999px;
-  --shadow-float: 0 18px 40px -12px rgba(6, 18, 14, 0.55), 0 2px 6px rgba(6, 18, 14, 0.3);
+  --shadow-float: 0 22px 44px -18px rgba(0, 0, 0, 0.6), 0 2px 6px rgba(0, 0, 0, 0.28);
 }
 
 @layer base {
@@ -148,6 +153,17 @@
   background: var(--stage);
   color: var(--stage-text);
   border: 1px solid var(--stage-line);
+}
+
+/* 유리 재질: 툴바·일부 조작부 전용. blur 미지원 환경은 불투명 면으로 대체 */
+@utility surface-glass {
+  background: var(--glass-solid);
+  border: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+  @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    background: var(--glass);
+    -webkit-backdrop-filter: saturate(1.4) blur(var(--glass-blur));
+    backdrop-filter: saturate(1.4) blur(var(--glass-blur));
+  }
 }
 
 @utility focus-ring {

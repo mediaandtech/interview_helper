@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   unit:
-    name: Unit tests (${{ matrix.os }}, pinned Node)
+    name: Unit tests + build (${{ matrix.os }}, pinned Node)
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     strategy:
@@ -29,3 +29,4 @@ jobs:
       - run: npm ci
       - run: npm run doctor
       - run: npm test
+      - run: npm run build

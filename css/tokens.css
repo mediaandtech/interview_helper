@@ -1,66 +1,80 @@
-/* Interview Studio v6 테마 — 화면과 p5 캔버스의 공통 디자인 토큰
-   면(밝은 대기실·다시보기·점검)과 무대(어두운 통화·시선 보정 화면) 두 가지 표면을 씁니다. */
+/* Interview Studio v7 테마 — 화면과 p5 캔버스의 공통 디자인 토큰
+   펄 화이트 면(준비·리포트·점검)과 잉크 차콜 무대(실시간·보정) 두 가지 표면을 씁니다.
+   그라데이션(--wash-*)은 배경·브랜드에만 쓰고 데이터 의미 색이나 녹화 상태 색과 섞지 않습니다. */
 :root {
   color-scheme: light;
   --rail: #ffffff;
-  --background: #f4f3ee;
-  --foreground: #153831;
+  --background: #f6f8f9;
+  --foreground: #142129;
   --card: #ffffff;
-  --card-foreground: #153831;
+  --card-foreground: #142129;
   --popover: #ffffff;
-  --popover-foreground: #153831;
-  --primary: #12715b;
-  --primary-hover: #0d5946;
+  --popover-foreground: #142129;
+  --primary: #0a6b70;
+  --primary-hover: #08575b;
   --primary-foreground: #ffffff;
-  --secondary: #e5f0e9;
-  --secondary-foreground: #153831;
-  --muted: #edf1ec;
-  --muted-foreground: #54665f;
-  --accent: #d3f1de;
-  --accent-foreground: #0d5946;
+  --secondary: #e4f2f1;
+  --secondary-foreground: #142129;
+  --muted: #eef2f4;
+  --muted-foreground: #52606a;
+  --accent: #d4efed;
+  --accent-foreground: #08575b;
   --destructive: #c23a30;
   --destructive-hover: #9f2d25;
   --danger-bg: #fbeeea;
   --danger-border: rgba(194, 58, 48, 0.3);
-  --ok: #12715b;
-  --ok-bg: #e5f0e9;
-  --ok-border: rgba(18, 113, 91, 0.28);
-  --warn: #855800;
-  --warn-bg: #f8f4de;
+  --ok: #0a6b70;
+  --ok-bg: #e4f2f1;
+  --ok-border: rgba(10, 107, 112, 0.28);
+  --warn: #845a00;
+  --warn-bg: #fbf3dc;
   --warn-border: rgba(133, 88, 0, 0.34);
-  --border: #dce3dc;
-  --input: #7d9085;
-  --ring: #12715b;
-  --chart-1: #12715b;
-  --chart-2: #429b82;
-  --chart-3: #237c63;
-  --chart-4: #c9baa4;
-  --chart-5: #e5eae5;
+  --border: #dde4e8;
+  --input: #7a8a94;
+  --ring: #0a6b70;
+  --chart-1: #0a6b70;
+  --chart-2: #3f9ea3;
+  --chart-3: #1f7f84;
+  --chart-4: #c9c2d9;
+  --chart-5: #e7ecef;
   /* 무대: 통화 화면·카메라·정밀 보정 영역 */
-  --video: #0c1613;
-  --stage: #0c1613;
-  --stage-raise: #16231e;
-  --stage-hover: #1f3029;
-  --stage-line: #577368;
-  --stage-text: #eaf4ef;
-  --stage-muted: #96aea4;
-  --live: #6ee7b7;
-  --live-ink: #06291e;
-  --scrim: rgba(6, 18, 14, 0.72);
-  --scrim-strong: rgba(6, 18, 14, 0.88);
+  --video: #0e1114;
+  --stage: #14181c;
+  --stage-raise: #1d2228;
+  --stage-hover: #272d34;
+  --stage-line: #66737e;
+  --stage-text: #eef2f5;
+  --stage-muted: #a2adb7;
+  --live: #5eead4;
+  --live-ink: #042f2e;
+  --scrim: rgba(10, 13, 16, 0.72);
+  --scrim-strong: rgba(10, 13, 16, 0.88);
   /* 보조 */
-  --cream: #f8f4de;
-  --cream-ink: #756438;
+  --cream: #fbf3dc;
+  --cream-ink: #6f5a2a;
   --range-band: color-mix(in srgb, var(--primary) 18%, transparent);
-  --shadow-lg: 0 18px 40px -12px rgba(6, 18, 14, 0.42), 0 2px 6px rgba(6, 18, 14, 0.18);
-  --shadow-sm: 0 1px 2px rgba(16, 40, 33, 0.06), 0 8px 24px -10px rgba(16, 40, 33, 0.18);
-  --shadow-float: 0 18px 40px -12px rgba(6, 18, 14, 0.55), 0 2px 6px rgba(6, 18, 14, 0.3);
+  --shadow-lg: 0 24px 48px -20px rgba(20, 33, 41, 0.34), 0 2px 6px rgba(20, 33, 41, 0.08);
+  --shadow-sm: 0 1px 1px rgba(20, 33, 41, 0.04), 0 10px 28px -16px rgba(20, 33, 41, 0.22);
+  --shadow-float: 0 22px 44px -18px rgba(0, 0, 0, 0.6), 0 2px 6px rgba(0, 0, 0, 0.28);
+  /* 재질: 펄 면 배경 그라데이션(준비 화면) · 유리 툴바(툴바·일부 조작부만) */
+  --wash-mint: #c8f1e2;
+  --wash-cyan: #c4eaf3;
+  --wash-lilac: #e2dbf6;
+  --wash-field: radial-gradient(60% 70% at 12% 8%, color-mix(in srgb, var(--wash-mint) 85%, transparent), transparent 70%),
+    radial-gradient(55% 60% at 88% 14%, color-mix(in srgb, var(--wash-lilac) 90%, transparent), transparent 72%),
+    radial-gradient(70% 60% at 60% 100%, color-mix(in srgb, var(--wash-cyan) 80%, transparent), transparent 70%);
+  --brand-gradient: linear-gradient(135deg, var(--primary) 0%, #127f86 55%, #3b6f9c 100%);
+  --glass: color-mix(in srgb, var(--card) 78%, transparent);
+  --glass-solid: var(--card);
+  --glass-blur: 14px;
+  --stage-glass: color-mix(in srgb, var(--stage-raise) 82%, transparent);
   --font-sans: Pretendard, 'Pretendard Variable', Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', system-ui, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --fs-caption: 13px;
   --fs-body: 15px;
   --fs-lead: 18px;
-  --fs-title: 22px;
+  --fs-title: 24px;
+  --fs-display: 34px;
   --fs-metric: 24px;
   --fs-stat: 28px;
   --fs-clock: 28px;
@@ -71,11 +85,15 @@
   --space-5: 20px;
   --space-6: 24px;
   --space-8: 32px;
+  /* 곡률은 역할별로 구분: 조작(10) · 패널(16) · 무대(22) · 알약 */
   --radius-xs: 8px;
-  --radius-sm: 12px;
+  --radius-sm: 10px;
   --radius-md: 16px;
-  --radius-lg: 20px;
-  --radius-xl: 26px;
+  --radius-lg: 18px;
+  --radius-xl: 22px;
+  --radius-control: var(--radius-sm);
+  --radius-panel: var(--radius-md);
+  --radius-stage: var(--radius-xl);
   --radius: var(--radius-lg);
   --radius-pill: 999px;
   --icon-sm: 14px;
@@ -87,10 +105,13 @@
   --z-popover: 60;
   --z-debug: 90;
   --z-skip: 120;
+  /* 모션: 버튼 120–160 · 선택/탭 160–220 · 단계/모달 220–300 (js/ui/preact/motion.js 와 같은 값) */
+  --dur-press: 140ms;
   --dur-fast: 150ms;
   --dur-base: 200ms;
-  --dur-slow: 320ms;
+  --dur-slow: 280ms;
   --ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
   --touch-min: 44px;
   --rail-w: 68px;
   --toolbar-h: 58px;
