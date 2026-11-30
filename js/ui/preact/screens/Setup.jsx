@@ -196,6 +196,7 @@ export function SetupScreen({ store, live, actions, vm: getVm }) {
               <span>카메라</span>
               <select class="select device-select" id="select-cam" aria-label="카메라 장치 선택" value={st.camDeviceId}
                 onChange={(e) => actions.changeDevice('cam', e.currentTarget.value)}>
+                {cams.some((d) => d.id === st.camDeviceId) ? null : <option value={st.camDeviceId}>현재 기본 장치</option>}
                 {cams.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}
               </select>
             </label>
@@ -203,6 +204,7 @@ export function SetupScreen({ store, live, actions, vm: getVm }) {
               <span>마이크</span>
               <select class="select device-select" id="select-mic" aria-label="마이크 장치 선택" value={st.micDeviceId}
                 onChange={(e) => actions.changeDevice('mic', e.currentTarget.value)}>
+                {mics.some((d) => d.id === st.micDeviceId) ? null : <option value={st.micDeviceId}>현재 기본 장치</option>}
                 {mics.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}
               </select>
             </label>

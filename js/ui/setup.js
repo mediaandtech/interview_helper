@@ -112,6 +112,14 @@ async function refreshDeviceList() {
   } catch { /* enumerateDevices blocked or unavailable */ }
 }
 
+/** 따로 고르지 않았으면 실제로 열린 트랙의 장치 id 를 선택값으로 맞춥니다(목록이 실제 장치를 보여 주도록). */
+function syncDeviceIds() {
+  const trackDevice = (stream) => stream?.getTracks?.()[0]?.getSettings?.().deviceId || '';
+  if (!ctl.micDeviceId) ctl.micDeviceId = trackDevice(app.sensors.audio?.stream);
+  if (!ctl.camDeviceId) ctl.camDeviceId = trackDevice(app.sensors.gaze?.video?.srcObject);
+  store.set({ camDeviceId: ctl.camDeviceId, micDeviceId: ctl.micDeviceId });
+}
+
 function stopDemoSensors() {
   if (app.sensors.audio?.demo) app.sensors.audio = null;
   if (app.sensors.gaze?.demo) app.sensors.gaze = null;
@@ -162,6 +170,7 @@ async function openSensors(token) {
   }
   app.sensors.audio = a.status === 'fulfilled' ? a.value : null;
   app.sensors.gaze = g.status === 'fulfilled' ? g.value : null;
+  syncDeviceIds();
   refreshDeviceList();
   return { audioErr: a.status === 'rejected' ? a.reason : null, gazeErr: g.status === 'rejected' ? g.reason : null };
 }

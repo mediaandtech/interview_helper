@@ -96,6 +96,12 @@ const {launchBrowser,artifactPath}=require('./browser-support.cjs');
   await page.locator('#step-next-1').click();
   await page.locator('#calib-run').click();
   await page.locator('#calib-run:not([aria-busy])').waitFor({timeout:15000});
+  // 실제 사용 중인 장치를 알 수 없으면 목록의 첫 장치를 선택된 것처럼 보이지 않아야 하고, 보이는 장치를 고르면 전환되어야 함
+  const shownBefore=await page.locator('#select-mic').evaluate(el=>el.selectedIndex>=0?el.options[el.selectedIndex].text:'(선택 없음)');
+  if(shownBefore!=='현재 기본 장치') throw Error('select pretends the first device is in use: '+shownBefore);
+  await page.locator('#select-mic').selectOption('mic-1');
+  await page.locator('#calib-run:not([aria-busy])').waitFor({timeout:15000});
+  if(await page.locator('#select-mic').inputValue()!=='mic-1') throw Error('choosing the listed first device did nothing');
   await page.locator('#select-mic').selectOption('mic-2');
   await page.locator('#calib-run:not([aria-busy])').waitFor({timeout:15000});
   await page.locator('#gaze-test').click();
