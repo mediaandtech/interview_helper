@@ -168,7 +168,7 @@ export function createReportChart(parentEl, samples, report, settings, onSeek = 
         const hx1 = X(highlightRange.start);
         const hx2 = Math.max(hx1 + 3, X(highlightRange.end));
         p.noStroke();
-        p.fill('rgba(18, 113, 91, 0.14)');
+        p.fill('rgba(10, 107, 112, 0.14)');
         p.rect(hx1, TOP, hx2 - hx1, p.height - TOP - BOTTOM);
       }
 
@@ -243,20 +243,21 @@ export function createReportChart(parentEl, samples, report, settings, onSeek = 
     if (!ctx) return null;
     ctx.scale(dpr, dpr);
 
+    // 화면 그래프와 같은 토큰(js/config.js ↔ css/tokens.css)을 흰 종이 배경에 맞춰 사용합니다.
     const P = {
       bg: '#ffffff',
       track: '#ffffff',
-      gazeTrack: '#edf1ec',
-      border: '#dce3dc',
-      grid: '#e5ece6',
-      label: '#54665f',
-      rate: '#12715b',
-      volume: '#429b82',
-      pitch: '#12715b',
-      gazeIn: '#237c63',
-      gazeOut: '#c9baa4',
-      gazeNone: '#e5eae5',
-      band: 'rgba(18, 113, 91, 0.10)',
+      gazeTrack: THEME.muted,
+      border: THEME.border,
+      grid: THEME.border,
+      label: THEME.mutedText,
+      rate: SERIES_COLORS.rate,
+      volume: SERIES_COLORS.volume,
+      pitch: SERIES_COLORS.pitch,
+      gazeIn: SERIES_COLORS.gazeIn,
+      gazeOut: SERIES_COLORS.gazeOut,
+      gazeNone: SERIES_COLORS.gazeNone,
+      band: 'rgba(10, 107, 112, 0.10)',
     };
 
     ctx.fillStyle = P.bg;

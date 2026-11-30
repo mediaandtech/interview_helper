@@ -2,27 +2,12 @@
 // 규칙: 일반 문자열 인자는 escapeHtml 처리, 이름이 *html / *Html 인 인자는 이미 안전한 HTML로 보고 그대로 넣는다.
 import { gaugePercent } from '../util/gauge.js';
 import { escapeHtml as esc } from '../util/html.js';
+import { ICONS, iconPx } from './icons.js';
 
-const ICONS = {
-  studio: '<path d="M5 10h3v10H5zm5.5-5h3v15h-3zM16 12h3v8h-3z" fill="currentColor" stroke="none"/>',
-  setup: '<path d="M15 10l4.55-2.28A1 1 0 0 1 21 8.62v6.76a1 1 0 0 1-1.45.9L15 14M4 7h9a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z"/>',
-  practice: '<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="3" fill="currentColor" stroke="none"/>',
-  report: '<path d="M4 19h16M7 16V9m5 7V5m5 11v-4"/>',
-  gaze: '<path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6-10-6-10-6z"/><circle cx="12" cy="12" r="3"/>',
-  settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.08a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
-  info: '<circle cx="12" cy="12" r="9"/><path d="M12 16v-4m0-4h.01"/>',
-  camera: '<path d="M15 10l4.55-2.28A1 1 0 0 1 21 8.62v6.76a1 1 0 0 1-1.45.9L15 14M4 7h9a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z"/>',
-  mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3m-3 0h6"/>',
-  close: '<path d="M18 6L6 18M6 6l12 12"/>',
-  chevronDown: '<path d="M6 9l6 6 6-6"/>',
-  play: '<polygon points="6 4 20 12 6 20 6 4" fill="currentColor" stroke="none"/>',
-  refresh: '<path d="M21 12a9 9 0 1 1-2.64-6.36M21 4v5h-5"/>',
-};
-
-export const ICON_SIZES = Object.freeze({ sm: 14, md: 16, lg: 20 });
+export { ICON_SIZES } from './icons.js';
 
 export function icon(name, size = 18) {
-  const px = typeof size === 'string' ? (ICON_SIZES[size] ?? 18) : size;
+  const px = iconPx(size);
   const body = ICONS[name] ?? '';
   return `<svg class="ui-icon" width="${px}" height="${px}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 }
