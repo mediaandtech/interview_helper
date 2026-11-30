@@ -271,7 +271,8 @@ export function reportView(session) {
       {
         id: 'here',
         label: '현재 위치',
-        html: `<div class="stack compact-stack">
+        html: `<div class="stack compact-stack print-memo-markers">
+          <h3 class="print-section-title">시점별 메모</h3>
           <label class="label" for="marker-note">선택한 시점에 메모 남기기</label>
           <div class="rd-note-input">
             <input class="input" type="text" id="marker-note" maxlength="500" placeholder="예: 이 부분에서 말이 빨라짐">
@@ -283,7 +284,8 @@ export function reportView(session) {
       {
         id: 'all',
         label: '전체 메모',
-        html: `<div class="stack compact-stack">
+        html: `<div class="stack compact-stack print-memo-all">
+          <h3 class="print-section-title">전체 회고 메모</h3>
           <label class="label" for="reflection">잘한 점과 다음에 바꿔볼 점</label>
           <textarea class="textarea" id="reflection" rows="7" maxlength="10000" placeholder="녹화와 타임라인을 보며 스스로 느낀 점을 기록하세요.">${esc(session.reflection)}</textarea>
           <p class="hint" id="note-state" role="status">메모는 현재 탭에만 유지됩니다.</p>
@@ -320,6 +322,7 @@ export function reportView(session) {
   </div>`;
 
   return `<div class="report review rd-report studio-screen">
+    <div class="print-doc-header"><span>인터뷰 스튜디오 · 셀프 모니터링 리포트</span><span>100% 로컬 분석 · 점수/평가 없음</span></div>
     <section class="report-strip" aria-label="세션 요약">
       <div class="report-strip-meta">
         <div class="strip-title-row">
@@ -339,6 +342,7 @@ export function reportView(session) {
         <div class="rd-timeline-panel">
           <div class="timeline-head">
             <div class="rd-chart-legend">
+              <strong class="print-section-title">시간별 목소리와 시선</strong>
               <span><i class="legend-in"></i>참고 범위 안</span>
               <span><i class="legend-out"></i>범위 밖</span>
               <span><i class="legend-none"></i>미측정</span>
@@ -359,7 +363,7 @@ export function reportView(session) {
           id: 'inspector',
           selected: 'moments',
           items: [
-            { id: 'moments', label: `주목 구간 (${r.intervals.length})`, html: `${zoneBreakdownHtml}<p class="inspector-hint">항목을 누르면 해당 시점으로 바로 이동합니다.</p>${momentsHtml}` },
+            { id: 'moments', label: `주목 구간 (${r.intervals.length})`, html: `${zoneBreakdownHtml}<div class="print-moments-box"><h3 class="print-section-title">주목 구간 (${r.intervals.length})</h3><p class="inspector-hint">항목을 누르면 해당 시점으로 바로 이동합니다.</p>${momentsHtml}</div>` },
             { id: 'memo', label: '메모', html: memoHtml },
             { id: 'compare', label: '비교 · 기준', html: compareHtml },
           ],

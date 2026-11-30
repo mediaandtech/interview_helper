@@ -184,6 +184,115 @@ export function createReportChart(parentEl, samples, report, settings, onSeek = 
 
   const origRemove = instance.remove.bind(instance);
   instance.setPlayhead = (t) => { playheadSec = Number.isFinite(t) ? t : 0; };
+  /** 흰 종이(A4 인쇄/PDF)용 고해상도 라이트 테마 정적 그래프 이미지를 생성합니다. */
+  instance.renderPrintDataUrl = () => {
+    const W = 920, H = 250, dpr = 2;
+    const canvas = document.createElement('canvas');
+    canvas.width = W * dpr;
+    canvas.height = H * dpr;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    ctx.scale(dpr, dpr);
+
+    const P = {
+      bg: '#ffffff',
+      track: '#f8fafc',
+      gazeTrack: '#f1f5f9',
+      border: '#d1d5db',
+      grid: '#e5e7eb',
+      label: '#374151',
+      rate: '#2563eb',
+      volume: '#0284c7',
+      pitch: '#1d4ed8',
+      gazeIn: '#6366f1',
+      gazeOut: '#94a3b8',
+      gazeNone: '#e5e7eb',
+      band: 'rgba(37, 99, 235, 0.10)',
+    };
+
+    ctx.fillStyle = P.bg;
+    ctx.fillRect(0, 0, W, H);
+    ctx.font = '11px -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
+
+    const total = LANES.reduce((a, l) => a + l.h, 0);
+    const avail = H - TOP - BOTTOM - GAP * (LANES.length - 1);
+    let y = TOP;
+    const printLanes = LANES.map((l) => { const h = (avail * l.h) / total; const o = { ...l, y, h }; y += h + GAP; return o; });
+    const px = (t) => LEFT + (Math.max(0, Math.min(dur, t)) / dur) * (W - LEFT - RIGHT);
+    const getLane = (k) => printLanes.find((l) => l.key === k);
+    const mapY = (v, lo, hi, yTop, yBot) => yBot - ((Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo)) * (yBot - yTop);
+
+    for (const l of printLanes) {
+      ctx.fillStyle = P.label;
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(l.label, LEFT - 8, l.y + l.h / 2);
+      ctx.fillStyle = l.key === 'gaze' || l.key === 'head' || l.key === 'eye' ? P.gazeTrack : P.track;
+      ctx.fillRect(LEFT, l.y, W - LEFT - RIGHT, l.h);
+      ctx.strokeStyle = P.border;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(LEFT + 0.5, l.y + 0.5, W - LEFT - RIGHT - 1, l.h - 1);
+    }
+
+    for (const [key, read] of [
+      ['gaze', (s) => s.frontal],
+      ['head', (s) => (s.head?.yaw == null ? null : s.head.ok)],
+      ['eye', (s) => (['closed', 'uncertain', 'none'].includes(s.eye?.dir) || !s.eye ? null : s.eye.ok)],
+    ]) {
+      const g = getLane(key);
+      for (const s of report.gazeTimeline ?? []) {
+        const val = read(s), x = px(s.start), w = Math.max(0.8, px(s.end) - x);
+        ctx.fillStyle = val == null ? P.gazeNone : val ? P.gazeIn : P.gazeOut;
+        ctx.fillRect(x, g.y + 1, w, g.h - 2);
+      }
+    }
+
+    // 속도 참고 범위 음영
+    const rateLane = getLane('rate');
+    const ry1 = mapY(settings.rateMax, 0, rateMax, rateLane.y, rateLane.y + rateLane.h);
+    const ry2 = mapY(settings.rateMin, 0, rateMax, rateLane.y, rateLane.y + rateLane.h);
+    ctx.fillStyle = P.band;
+    ctx.fillRect(LEFT, ry1, W - LEFT - RIGHT, ry2 - ry1);
+
+    const drawSeries = (key, getter, lo, hi, color) => {
+      const l = getLane(key);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      let prevT = null;
+      for (const s of samples) {
+        const v = getter(s);
+        if (v == null) { prevT = null; continue; }
+        const sx = px(s.t), sy = mapY(v, lo, hi, l.y + 4, l.y + l.h - 4);
+        if (prevT != null && s.t - prevT < 0.35) ctx.lineTo(sx, sy);
+        else ctx.moveTo(sx, sy);
+        prevT = s.t;
+      }
+      ctx.stroke();
+    };
+    drawSeries('rate', (s) => s.rate, 0, rateMax, P.rate);
+    drawSeries('vol', (s) => (s.speaking ? s.deltaDb : null), -20, 20, P.volume);
+    drawSeries('pitch', (s) => (s.hz ? 12 * Math.log2(s.hz / refHz) : null), -8, 8, P.pitch);
+
+    // 시간축
+    const step = dur > 600 ? 120 : dur > 240 ? 60 : dur > 90 ? 30 : 10;
+    ctx.font = '10px ui-monospace, Menlo, Consolas, monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    for (let t = 0; t <= dur; t += step) {
+      const tx = px(t);
+      ctx.strokeStyle = P.grid;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(tx, TOP);
+      ctx.lineTo(tx, H - BOTTOM);
+      ctx.stroke();
+      ctx.fillStyle = P.label;
+      ctx.fillText(formatStamp(t), tx, H - BOTTOM + 6);
+    }
+
+    return canvas.toDataURL('image/png');
+  };
   instance.remove = () => { resizeObserver?.disconnect(); resizeObserver = null; origRemove(); };
   return instance;
 }

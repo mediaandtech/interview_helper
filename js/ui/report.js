@@ -169,15 +169,35 @@ export function enter(appRef, payload = {}) {
   chart = createReportChart($('report-chart'), current.samples,current.review,current.settings,seek);
   markers(); describe(0);
   const before = () => {
+    if (!root || root.dataset.printing === '1') return;
+    root.dataset.printing = '1';
     const canvas = $('report-chart')?.querySelector('canvas');
-    if (canvas && !root.querySelector('.print-chart')) { const img = new Image(); img.src=canvas.toDataURL(); img.className='print-chart'; canvas.after(img); }
-    const note = document.createElement('p'); note.className='print-note'; note.textContent=current.reflection; $('reflection').after(note);
-    // 숨겨진 메모 탭도 인쇄되게: Basecoat의 [hidden] 규칙은 @layer 안의 !important라 CSS로는 못 덮음
+    if (canvas && !root.querySelector('.print-chart')) {
+      const img = new Image();
+      img.src = chart?.renderPrintDataUrl?.() || canvas.toDataURL();
+      img.alt = '시간별 시선·고개·눈·속도·음량·음높이 그래프';
+      img.className = 'print-chart';
+      canvas.after(img);
+    }
+    if (!root.querySelector('.print-note')) {
+      const note = document.createElement('p');
+      note.className = 'print-note';
+      note.textContent = current.reflection;
+      if (!current.reflection.trim()) note.dataset.empty = 'true';
+      $('reflection').after(note);
+    }
+    const comp = $('comparison');
+    if (comp) comp.dataset.emptyCompare = String(!$('previous-answer')?.value);
+    // 숨겨진 탭 패널도 모두 인쇄되도록 임시 해제
     root.querySelectorAll('[role=tabpanel][hidden]').forEach((el) => { el.hidden = false; el.dataset.printShown = '1'; });
   };
   const after = () => {
-    root?.querySelectorAll('.print-chart,.print-note').forEach(el=>el.remove());
-    root?.querySelectorAll('[data-print-shown]').forEach((el) => { el.hidden = true; delete el.dataset.printShown; });
+    if (!root) return;
+    delete root.dataset.printing;
+    root.querySelectorAll('.print-chart,.print-note').forEach((el) => el.remove());
+    const comp = $('comparison');
+    if (comp) delete comp.dataset.emptyCompare;
+    root.querySelectorAll('[data-print-shown]').forEach((el) => { el.hidden = true; delete el.dataset.printShown; });
   };
   window.addEventListener('beforeprint',before); window.addEventListener('afterprint',after); printHandlers={before,after};
 }

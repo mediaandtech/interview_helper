@@ -913,7 +913,7 @@ kbd { padding: 2px 5px; border: 1px solid var(--border); border-radius: 4px; bac
 .empty { display: flex; flex-direction: column; justify-content: center; align-items: center; min-height: 120px; padding: 18px; text-align: center; gap: 6px; }
 .empty h3 { font-size: 14px; }
 .empty p { color: var(--muted-foreground); font-size: 12px; }
-.print-note, .print-chart { display: none; }
+.print-note, .print-chart, .print-section-title, .print-doc-header { display: none; }
 
 /* ── ④ 시선 인식 점검 (2단 스튜디오) ── */
 .gaze-workspace {
@@ -1161,7 +1161,7 @@ kbd { padding: 2px 5px; border: 1px solid var(--border); border-radius: 4px; bac
 }
 
 @media print {
-  @page { size: A4; margin: 12mm; }
+  @page { size: A4; margin: 11mm; }
   :root {
     color-scheme: light;
     --background: #ffffff;
@@ -1170,17 +1170,132 @@ kbd { padding: 2px 5px; border: 1px solid var(--border); border-radius: 4px; bac
     --border: #d1d5db;
     --foreground: #111827;
     --muted-foreground: #4b5563;
+    --chart-3: #6366f1;
+    --chart-4: #94a3b8;
+    --chart-5: #e5e7eb;
   }
-  body { height: auto; overflow: visible; background: #ffffff; color: #111827; font-size: 11px; }
-  #app-top, .skip-link, #debug, .action-menu, .rd-video-frame, .empty-video-bar, .scrub, .screen:not(.active) { display: none !important; }
+  * {
+    print-color-adjust: exact !important;
+    -webkit-print-color-adjust: exact !important;
+  }
+  body { height: auto; overflow: visible; background: #ffffff; color: #111827; font-size: 11px; line-height: 1.45; }
+  #app-top, .skip-link, #debug, .action-menu, .rd-video-frame, .scrub, .timeline-clock,
+  .sample-description, .inspector-hint, .rd-note-input, #note-state, .inspector-details,
+  .screen:not(.active), label[for='marker-note'], label[for='reflection'] { display: none !important; }
   #main-content { margin: 0; padding: 0; height: auto; }
-  .studio-screen, .report-workspace, .report-stage-col, .report-inspector { display: block; overflow: visible; padding: 0; border: 0; background: #ffffff; }
-  .report-strip, .rd-timeline-panel, .card { break-inside: avoid; margin-bottom: 12px; border: 1px solid #d1d5db; background: #ffffff; color: #111827; }
-  .card h2, .stat-value { color: #111827 !important; }
-  .report video, .report button, .report select, .report input, .report textarea, .report [role='tablist'] { display: none !important; }
-  .print-note, .print-chart { display: block; width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; color: #111827; }
-  .chart { height: auto; overflow: visible; border: 0; }
+  .studio-screen, .report-workspace, .report-stage-col, .report-inspector {
+    display: block; overflow: visible; padding: 0; border: 0; background: #ffffff;
+  }
+  .print-doc-header {
+    display: flex !important;
+    justify-content: space-between;
+    align-items: center;
+    padding-bottom: 6px;
+    margin-bottom: 10px;
+    border-bottom: 1.5px solid #111827;
+    font-size: 10px;
+    font-weight: 650;
+    color: #374151;
+  }
+  .print-section-title {
+    display: block !important;
+    font-size: 12px;
+    font-weight: 700;
+    color: #111827;
+    margin: 0 0 6px;
+  }
+  .rd-chart-legend .print-section-title { margin: 0 10px 0 0; }
+  .report-strip {
+    display: block;
+    padding: 10px 12px;
+    margin-bottom: 10px;
+    border: 1px solid #d1d5db;
+    border-radius: 8px;
+    background: #f9fafb;
+    break-inside: avoid;
+  }
+  .report-strip-meta { margin-bottom: 8px; }
+  .strip-title-row h1 { font-size: 15px; color: #111827; }
+  .strip-date { color: #4b5563; }
+  .report-kpi-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  .kpi-pill { padding: 6px 8px; min-width: 0; background: #ffffff; border: 1px solid #d1d5db; border-radius: 6px; }
+  .kpi-pill .stat-value { font-size: 14px; color: #111827 !important; }
+  .kpi-pill small { white-space: normal; max-width: none; color: #4b5563; }
+
+  .rd-timeline-panel {
+    padding: 10px 12px;
+    margin-bottom: 10px;
+    border: 1px solid #d1d5db;
+    border-radius: 8px;
+    background: #ffffff;
+    break-inside: avoid;
+  }
+  .chart { height: auto; min-height: 0; overflow: visible; border: 0; }
   .chart canvas { display: none !important; }
-  .intervals { max-height: none; overflow: visible; }
-  .report-inspector > .tabs > [role='tabpanel'] { overflow: visible; margin-bottom: 12px; }
+  .print-chart { display: block !important; width: 100%; height: auto; }
+
+  .zone-breakdown {
+    padding: 10px 12px;
+    margin-bottom: 10px;
+    border: 1px solid #d1d5db;
+    border-radius: 8px;
+    background: #ffffff;
+    break-inside: avoid;
+  }
+  .zone-name, .zone-breakdown-head b { color: #111827; }
+  .zone-bar-track { background: #e5e7eb; }
+  .zone-bar-fill { background: #4f46e5; }
+
+  .print-moments-box {
+    padding: 10px 12px;
+    margin-bottom: 10px;
+    border: 1px solid #d1d5db;
+    border-radius: 8px;
+    background: #ffffff;
+    break-inside: avoid;
+  }
+  .rd-moment-list { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+  .moment-chip {
+    display: flex !important;
+    padding: 6px 8px;
+    border: 1px solid #e5e7eb;
+    border-radius: 6px;
+    background: #f9fafb;
+    color: #111827;
+    font-size: 10.5px;
+    break-inside: avoid;
+  }
+  .moment-chip b { color: #1d4ed8; font-size: 10.5px; }
+  .moment-number, .moment-dur { color: #4b5563; }
+
+  /* 메모 영역: 시점별 메모와 전체 메모를 각각 깔끔한 박스로 표시 (빈 박스는 숨김) */
+  .print-memo-markers, .print-memo-all {
+    padding: 10px 12px;
+    margin-bottom: 10px;
+    border: 1px solid #d1d5db;
+    border-radius: 8px;
+    background: #ffffff;
+    break-inside: avoid;
+  }
+  .print-memo-markers:has(#markers:empty) { display: none !important; }
+  .print-memo-all:has(.print-note[data-empty='true']) { display: none !important; }
+  .markers { margin: 0; gap: 4px; }
+  .markers li { padding: 4px 0; border: 0; border-bottom: 1px solid #e5e7eb; background: transparent; border-radius: 0; break-inside: avoid; }
+  .markers li:last-child { border-bottom: 0; }
+  .markers li > .btn:first-child { display: block !important; border: 0; padding: 0; min-height: 0; background: transparent; color: #111827; font-size: 11px; font-weight: 500; }
+  .markers li > .btn:last-child { display: none !important; }
+  .print-note { display: block !important; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: #111827; font-size: 11px; line-height: 1.55; }
+
+  .card { break-inside: avoid; margin-bottom: 8px; border: 1px solid #d1d5db; border-radius: 8px; background: #ffffff; color: #111827; }
+  .card > header { padding: 8px 12px 0; }
+  .card > section { padding: 6px 12px 8px; }
+  .card h2, .stat-value { color: #111827 !important; }
+  .rd-calibration-panel > section { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+  .rd-calibration-panel > section > .hint { grid-column: 1 / -1; margin-top: 4px; }
+  .rd-info-row { padding: 4px 0; border-bottom-color: #e5e7eb; font-size: 10px; }
+  .comparison[data-empty-compare='true'] { display: none !important; }
+
+  .report video, .report select, .report input, .report textarea, .report [role='tablist'],
+  .report button:not(.moment-chip):not(.markers button:first-child) { display: none !important; }
+  .report-inspector > .tabs > [role='tabpanel'] { overflow: visible; margin-bottom: 0; }
 }
