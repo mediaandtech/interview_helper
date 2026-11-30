@@ -920,8 +920,8 @@ dialog.studio-dialog::backdrop { background: var(--scrim); backdrop-filter: blur
   min-height: 0;
   display: flex;
   flex-direction: column;
-  border-radius: var(--radius-lg);
-  border: 1px solid var(--stage-line);
+  border-radius: var(--radius-stage);
+  border: 1px solid color-mix(in srgb, var(--stage-line) 45%, transparent);
   background: var(--stage-raise);
   overflow: hidden;
 }
@@ -929,8 +929,7 @@ dialog.studio-dialog::backdrop { background: var(--scrim); backdrop-filter: blur
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 14px;
-  border-bottom: 1px solid var(--stage-line);
+  padding: 12px 14px 4px 16px;
   font-size: 13px;
   font-weight: 700;
   color: var(--stage-muted);
@@ -946,7 +945,8 @@ dialog.studio-dialog::backdrop { background: var(--scrim); backdrop-filter: blur
   gap: 10px;
   overflow-y: auto;
 }
-.metric { padding: 13px 14px; border-radius: var(--radius-md); background: var(--stage); border: 1px solid var(--stage-line); }
+/* 관찰 패널: 선 대신 밝기 차이(무대 < 패널 < 카드)로 구분 */
+.metric { padding: 13px 14px; border-radius: var(--radius-panel); background: var(--stage); border: 1px solid transparent; }
 .metric-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .metric-title { color: var(--stage-muted); font-size: 12px; font-weight: 650; }
 .metric-num { font-size: 22px; font-weight: 800; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; color: var(--stage-text); }
@@ -973,6 +973,8 @@ dialog.studio-dialog::backdrop { background: var(--scrim); backdrop-filter: blur
   box-shadow: var(--shadow-float);
   overflow: hidden;
 }
+.cam-canvas { position: absolute; inset: 0; z-index: 0; }
+.session-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 #pb-time { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; border-radius: 0; background: transparent; }
 #pb-time .pb-fill { background: var(--live); }
 .clock { display: flex; align-items: baseline; gap: 8px; flex-shrink: 0; }
