@@ -89,8 +89,9 @@ function setReflection(text) {
   store.set({ reflection: text, noteState: '현재 탭에 메모를 반영했습니다.' });
 }
 
-function selectMoment(moment) {
-  store.set({ selectedMoment: moment.start });
+/** 주목 구간 선택: 시작 시각이 같은 구간이 있어도 누른 항목만 표시하도록 순번으로 기억합니다. */
+function selectMoment(moment, index) {
+  store.set({ selectedMoment: index });
   if (Number.isFinite(moment.end)) chart?.setHighlight?.({ start: moment.start, end: moment.end });
   seek(moment.start);
 }

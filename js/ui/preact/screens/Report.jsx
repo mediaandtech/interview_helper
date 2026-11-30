@@ -99,8 +99,8 @@ function Moments({ review, filter, selected, actions }) {
           const cat = intervalCategory(it.label);
           return (
             <button type="button" key={`${it.start}-${idx}`} class="moment-chip" data-seek={it.start} data-end={it.end} data-cat={cat}
-              data-selected={selected === it.start ? 'true' : undefined} hidden={filter !== 'all' && cat !== filter}
-              aria-current={selected === it.start ? 'true' : undefined} onClick={() => actions.selectMoment(it)}>
+              data-selected={selected === idx ? 'true' : undefined} hidden={filter !== 'all' && cat !== filter}
+              aria-current={selected === idx ? 'true' : undefined} onClick={() => actions.selectMoment(it, idx)}>
               <span class="moment-number">{String(idx + 1).padStart(2, '0')}</span>
               <b>{formatClock(it.start)}</b>
               <span class="moment-label">{it.label}</span>

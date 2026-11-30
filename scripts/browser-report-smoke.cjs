@@ -105,6 +105,19 @@ const {launchBrowser,artifactPath}=require('./browser-support.cjs');
   const target=await page.evaluate(()=>app.reviewSessions.find(x=>x!==app.lastReview).id);
   await page.locator('#session-switcher').selectOption(target);
   await page.waitForFunction(id=>app.lastReview?.id===id,target);
+  // 시작 시각이 같은 구간이 있어도 누른 항목 하나만 선택
+  const same=require('path').join(require('os').tmpdir(),`same-start-${Date.now()}.json`);
+  require('fs').writeFileSync(same,JSON.stringify({settings:{question:'동시 구간',rateMin:260,rateMax:320},review:{durationSec:3},
+    samples:Array.from({length:30},(_,i)=>({t:i*0.1,frontal:false,dir:'left',speaking:true,deltaDb:0,rate:400}))}));
+  await page.locator('#report-import-file').setInputFiles(same);
+  await page.waitForFunction(()=>app.lastReview?.settings.question==='동시 구간');
+  await page.getByRole('tab',{name:/주목 구간/}).click();
+  const sameStart=page.locator('.moment-chip[data-seek="0"]');
+  if(await sameStart.count()<2) throw Error('precondition: expected two intervals starting at 0');
+  await sameStart.nth(1).click();
+  const current=await page.locator('.moment-chip[aria-current="true"]').count();
+  if(current!==1) throw Error('one click selected '+current+' moments');
+  if(await sameStart.nth(1).getAttribute('aria-current')!=='true') throw Error('clicked moment not selected');
   await page.screenshot({path:artifactPath('report-after-checks.png')});
   console.log(JSON.stringify({errors,completed:'memo retention across tabs, HTML-safe marker, tab arrows, print panels + recovery, moment select/filter, menu keyboard/escape/outside click, re-import switching'}));
  } finally {await browser.close();}
