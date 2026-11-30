@@ -103,7 +103,8 @@ export function setupView(state) {
             ${switchField({ id: 'focus-mode', label: '답변에만 집중', hint: '말하는 동안 측정값을 숨깁니다' })}
           </div>
         </div>
-        <footer class="wizard-foot wizard-foot-end">
+        <footer class="wizard-foot wizard-foot-end" id="step-1-foot">
+          ${button({ label: '바로 모니터링 체험', id: 'test-quick-start', variant: 'ghost', size: 'sm', attrs: 'hidden' })}
           ${button({ label: '다음: 장치 확인 →', id: 'step-next-1', size: 'lg' })}
         </footer>
       </section>
@@ -139,6 +140,7 @@ export function setupView(state) {
           <div class="device-bar-actions">
             ${button({ label: '← 설정', id: 'step-back-2', variant: 'ghost', size: 'sm' })}
             ${button({ label: '테스트 모드로 확인', id: 'calib-test-run', variant: 'outline', size: 'sm' })}
+            ${button({ label: '바로 모니터링 체험', id: 'test-quick-start-2', variant: 'ghost', size: 'sm', attrs: 'hidden' })}
             ${button({ label: '카메라 · 마이크 확인', id: 'calib-run' })}
             ${button({ label: '다음: 시선 개인화 →', id: 'step-next-2', attrs: 'hidden' })}
           </div>
@@ -352,7 +354,7 @@ export function reportView(session) {
     <section class="report-strip" aria-label="세션 요약">
       <div class="report-strip-meta">
         <div class="strip-title-row">
-          <span class="soft-tag">${session.testMode ? 'TEST' : session.demo ? 'DEMO' : 'SESSION'}</span>
+          <span class="soft-tag">${session.testMode || session.demo ? 'TEST' : 'SESSION'}</span>
           <h1>${esc(session.settings.question || '제목 없는 연습')}</h1>
         </div>
         <p class="strip-date">${esc(session.date)} · 총 ${formatClock(r.durationSec)}</p>

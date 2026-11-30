@@ -300,13 +300,12 @@ export function enter(appRef) {
   toggle.addEventListener('click', toggleMetrics);
   $('close-metrics')?.addEventListener('click', toggleMetrics);
 
-  // 데모·테스트 센서는 연습 시작(카운트다운 끝) 시각에 맞춰 시나리오를 처음부터
-  const isTest = !!(app.sensors.audio?.testMode || app.sensors.gaze?.testMode);
+  // 테스트·가상 센서는 연습 시작(카운트다운 끝) 시각에 맞춰 시나리오를 처음부터
   for (const sensor of [app.sensors.audio, app.sensors.gaze]) if (sensor?.demo) sensor.reset(s.countdownEnd);
   if (app.sensors.audio?.demo || app.sensors.gaze?.demo) {
     const badgeEl = $('demo-badge');
     badgeEl.hidden = false;
-    if (isTest && badgeEl.firstChild) badgeEl.firstChild.textContent = 'TEST';
+    if (badgeEl.firstChild) badgeEl.firstChild.textContent = 'TEST';
   }
 
   const r = rateGaugeRange(app.settings);

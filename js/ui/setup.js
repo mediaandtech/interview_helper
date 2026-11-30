@@ -42,7 +42,7 @@ const sleepFrames = (ms, onFrame) => new Promise((resolve) => {
 
 function template() { return setupView(state); }
 
-/** 상단 바 오른쪽: 테스트 모드 토글 · 데모 체험 · 로컬 안내 아이콘 */
+/** 상단 바 오른쪽: 테스트 모드 토글(단일 통합) · 로컬 안내 아이콘 */
 function topActions() {
   const on = !!app?.testMode;
   return `${button({
@@ -50,9 +50,8 @@ function topActions() {
     id: 'test-mode-toggle',
     variant: 'outline',
     size: 'sm',
-    attrs: `aria-pressed="${on}" data-active="${on}" title="카메라·마이크 없이 준비→개인화→모니터링→리포트 전체 흐름을 체험합니다"`,
+    attrs: `aria-pressed="${on}" data-active="${on}" title="카메라·마이크 없이 준비→개인화→모니터링→리포트 전체 흐름을 테스트합니다"`,
   })}
-    ${button({ label: '데모 체험', id: 'demo-start', variant: 'outline', size: 'sm', attrs: 'title="준비 단계를 건너뛰고 바로 가상 모니터링을 체험합니다"' })}
     ${iconButton({ iconName: 'info', label: '로컬 처리 및 보관 안내', id: 'open-privacy', size: 'md' })}`;
 }
 
@@ -167,18 +166,24 @@ function syncProfileUi() {
 }
 
 function syncTestModeUi() {
+  const on = !!app?.testMode;
   const toggle = document.getElementById('test-mode-toggle');
   if (toggle) {
-    const on = !!app?.testMode;
     toggle.textContent = on ? '테스트 모드 ON' : '테스트 모드';
     toggle.setAttribute('aria-pressed', String(on));
     toggle.dataset.active = String(on);
   }
+  const quick1 = root?.querySelector('#test-quick-start');
+  if (quick1) quick1.hidden = !on;
+  const foot1 = root?.querySelector('#step-1-foot');
+  if (foot1) foot1.classList.toggle('wizard-foot-end', !on);
+  const quick2 = root?.querySelector('#test-quick-start-2');
+  if (quick2) quick2.hidden = !on || state.running || isReady();
   const testRunBtn = root?.querySelector('#calib-test-run');
-  if (testRunBtn) testRunBtn.hidden = !!app?.testMode || state.running || isReady();
+  if (testRunBtn) testRunBtn.hidden = on || state.running || isReady();
   const calibBtn = root?.querySelector('#calib-run');
   if (calibBtn && !state.running && !state.tried) {
-    calibBtn.textContent = app?.testMode ? '가상 카메라 · 마이크 확인' : '카메라 · 마이크 확인';
+    calibBtn.textContent = on ? '가상 카메라 · 마이크 확인' : '카메라 · 마이크 확인';
   }
 }
 
@@ -243,8 +248,13 @@ function stopDemoSensors() {
   if (app.sensors.gaze?.demo) app.sensors.gaze = null;
 }
 
-function startDemo() {
+function startQuickTest() {
+  generation++;
+  cancelFrames?.(); cancelFrames = null;
+  for (const sensor of openingSensors) sensor.stop?.();
+  openingSensors.clear();
   for (const k of ['audio', 'gaze']) if (app.sensors[k] && !app.sensors[k].demo) app.sensors[k].stop();
+  app.testMode = true;
   app.sensors = { audio: createDemoAudio(), gaze: createDemoGaze() };
   const form = readForm();
   app.settings = { ...form, calib: { ...DEMO_CALIB, gazeLimits: form.gazeLimits } };
@@ -442,10 +452,17 @@ export function enter(appRef, payload = {}) {
     b.onclick = () => root.querySelector('#setup-settings-modal').showModal();
   });
   document.getElementById('topbar-right').querySelector('#open-privacy').onclick = () => root.querySelector('#privacy-modal').showModal();
-  document.getElementById('topbar-right').querySelector('#demo-start').addEventListener('click', startDemo);
   document.getElementById('topbar-right').querySelector('#test-mode-toggle').addEventListener('click', () => {
-    if (state.running) return;
     app.testMode = !app.testMode;
+    if (state.running) {
+      generation++;
+      cancelFrames?.(); cancelFrames = null;
+      for (const sensor of openingSensors) sensor.stop?.();
+      openingSensors.clear();
+      state.running = false;
+      const calibBtn = root.querySelector('#calib-run');
+      if (calibBtn) { calibBtn.disabled = false; calibBtn.removeAttribute('aria-busy'); }
+    }
     for (const k of ['audio', 'gaze']) { app.sensors[k]?.stop?.(); app.sensors[k] = null; }
     state.tried = false;
     state.landmarks = null;
@@ -454,6 +471,8 @@ export function enter(appRef, payload = {}) {
     if (state.wizardStep === 3) setWizardStep(2);
     updateStart();
   });
+  root.querySelector('#test-quick-start')?.addEventListener('click', startQuickTest);
+  root.querySelector('#test-quick-start-2')?.addEventListener('click', startQuickTest);
   root.querySelector('#calib-test-run')?.addEventListener('click', () => {
     if (state.running) return;
     app.testMode = true;
@@ -532,7 +551,7 @@ export function enter(appRef, payload = {}) {
     }
   };
 
-  if (app.demo && !app.demoAutoStarted) { app.demoAutoStarted = true; startDemo(); return; }
+  if (app.demo && !app.demoAutoStarted) { app.demoAutoStarted = true; startQuickTest(); return; }
 
   root.querySelector('#start').addEventListener('click', () => {
     const c = state.calib;
