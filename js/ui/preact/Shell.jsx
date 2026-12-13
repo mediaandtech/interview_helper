@@ -3,8 +3,8 @@
 import { Icon } from './components/primitives.jsx';
 
 const TITLES = { setup: '연습 준비', practice: '답변 모니터링', report: '기록 돌아보기', records: '연습 기록', gazetest: '시선 점검' };
-const SHORT = { setup: '준비', records: '기록', gazetest: '시선' };
-const ICON = { setup: 'setup', records: 'report', gazetest: 'gaze' };
+const SHORT = { setup: '준비', report: '리포트', records: '기록', gazetest: '시선' };
+const ICON = { setup: 'setup', report: 'report', records: 'records', gazetest: 'gaze' };
 
 /** 레일 이동 규칙(기존 bindStudioNavigation 과 동일) */
 export function navigate(app, destination) {
@@ -26,10 +26,10 @@ export function navigate(app, destination) {
   }
 }
 
-export function Shell({ current, onNavigate }) {
-  const item = (key, enabled, id, active = current === key) => (
+export function Shell({ current, hasReview, onNavigate }) {
+  const item = (key, enabled, id) => (
     <button type="button" class="nav-item" id={id} data-shortcut={key} title={TITLES[key]}
-      aria-current={active ? 'step' : undefined} disabled={!enabled} onClick={() => onNavigate(key)}>
+      aria-current={current === key ? 'step' : undefined} disabled={!enabled} onClick={() => onNavigate(key)}>
       <Icon name={ICON[key]} size={18} />
       <span class="nav-short" aria-hidden="true">{SHORT[key]}</span>
       <span class="sr-only">{TITLES[key]}</span>
@@ -42,8 +42,9 @@ export function Shell({ current, onNavigate }) {
         <div class="studio-brand" title="인터뷰 스튜디오"><span class="brand-mark" aria-hidden="true"><Icon name="studio" size={20} /></span></div>
         <nav class="studio-nav" aria-label="연습 화면">
           {item('setup', !live)}
-          {/* 기록 목록은 언제든 열 수 있습니다(리포트를 보는 중에도 이 버튼이 켜짐 표시) */}
-          {item('records', !live, 'nav-records', current === 'records' || current === 'report')}
+          {/* 리포트: 마지막으로 본(또는 방금 끝낸) 기록을 바로 엽니다. 기록: 저장된 기록 목록(언제든 열 수 있음) */}
+          {item('report', !live && (hasReview || current === 'report'), 'nav-report')}
+          {item('records', !live, 'nav-records')}
         </nav>
         <div class="rail-spacer" />
         <nav class="studio-nav studio-tools" aria-label="점검 도구">{item('gazetest', !live, 'gaze-test')}</nav>

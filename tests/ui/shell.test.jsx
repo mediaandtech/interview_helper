@@ -6,17 +6,18 @@ import { ICON_SIZES } from '../../js/ui/icons.js';
 
 test('Shell marks the current page, keeps the action slot, and locks navigation while monitoring', () => {
   const { rerender, container } = render(<Shell current="report" hasReview onNavigate={() => {}} />);
-  // 리포트를 보는 중에는 기록 목록 버튼이 켜짐으로 표시됩니다.
-  expect(screen.getByRole('button', { name: '연습 기록' }).getAttribute('aria-current')).toBe('step');
+  expect(screen.getByRole('button', { name: '기록 돌아보기' }).getAttribute('aria-current')).toBe('step');
+  expect(screen.getByRole('button', { name: '연습 기록' }).getAttribute('aria-current')).toBe(null);
   expect(container.querySelector('#topbar-right')).toBeTruthy();
   expect(container.querySelector('.workspace-breadcrumb b').textContent).toBe('기록 돌아보기');
   rerender(<Shell current="practice" hasReview onNavigate={() => {}} />);
   for (const b of screen.getAllByRole('button')) expect(b.disabled).toBe(true);
 });
 
-test('Shell keeps the records list reachable even before any review exists', () => {
-  render(<Shell current="setup" onNavigate={() => {}} />);
+test('Shell keeps the records list reachable but disables the report shortcut until a review exists', () => {
+  render(<Shell current="setup" hasReview={false} onNavigate={() => {}} />);
   expect(screen.getByRole('button', { name: '연습 기록' }).disabled).toBe(false);
+  expect(screen.getByRole('button', { name: '기록 돌아보기' }).disabled).toBe(true);
   expect(screen.getByRole('button', { name: '시선 점검' }).disabled).toBe(false);
 });
 

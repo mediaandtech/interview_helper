@@ -43,7 +43,7 @@ export const app = {
   },
 
   renderShell() {
-    render(h(Shell, { current: this.current, onNavigate: (dest) => navigate(this, dest) }), document.getElementById('app-top'));
+    render(h(Shell, { current: this.current, hasReview: !!this.lastReview, onNavigate: (dest) => navigate(this, dest) }), document.getElementById('app-top'));
   },
 };
 

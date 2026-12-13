@@ -36,6 +36,7 @@ async function remove(id) {
   release(session);
   await deleteSessions([session.id]);
   refresh();
+  app.renderShell(); // 마지막 리포트가 지워졌으면 리포트 버튼 상태를 바꿉니다
   showToast('기록을 삭제했습니다.');
 }
 
@@ -52,6 +53,7 @@ async function clearAll() {
   app.reviewSessions = [];
   await clearSessions();
   refresh();
+  app.renderShell();
   showToast('저장된 기록을 모두 삭제했습니다.');
 }
 
