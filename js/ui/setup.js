@@ -6,6 +6,7 @@ import { createWebcamSketch } from './webcam-sketch.js';
 import { createDemoAudio, createDemoGaze, createTestAudio, createTestGaze, DEMO_CALIB } from '../sensors/demo.js';
 import { frameFeature, computeBasicCalibration, calibrationCompatible } from '../analysis/calibration.js';
 import { predictScreenGaze } from '../analysis/gaze-screen-model.js';
+import { analyzeGaze } from '../analysis/gaze-logic.js';
 import { saveGazeProfile, loadGazeProfile, clearGazeProfile, realignCalibration } from '../analysis/gaze-profile.js';
 import { showPreciseCalibration } from './precise-calibration.js';
 import { parseImportedReview } from '../analysis/review.js';
@@ -201,7 +202,7 @@ async function runCalibration() {
     await sleepFrames(CALIB.faceSec * 1000, (now, f) => {
       live.set({ progress: f });
       const d = gaze.detect(now);
-      ctl.landmarks = d.landmarks;
+      trackFrame(d);
       if (audio) { const db = audio.read(null).db; if (db != null) { noise.push(db); live.set({ micDb: db }); } }
       const feature = frameFeature(d); if (!feature.issue) features.push(feature);
     });
@@ -228,7 +229,7 @@ async function runCalibration() {
   // 정면 확인 직후 바로 목소리 확인으로 넘어가지 않도록 잠깐 쉬어 갑니다.
   if (gaze && audio && CALIB.gapSec > 0) {
     store.set({ calibLabel: '잠시 후 목소리 확인…' });
-    await sleepFrames(CALIB.gapSec * 1000, (now) => { ctl.landmarks = gaze.detect(now).landmarks; });
+    await sleepFrames(CALIB.gapSec * 1000, (now) => { trackFrame(gaze.detect(now)); });
     if (token !== generation) return;
   }
   if (audio) {
@@ -238,7 +239,7 @@ async function runCalibration() {
     const frames = [];
     await sleepFrames(CALIB.readSec * 1000, (now, f) => {
       live.set({ progress: f });
-      if (gaze) ctl.landmarks = gaze.detect(now).landmarks;
+      if (gaze) trackFrame(gaze.detect(now));
       const r = audio.read(null);
       live.set({ micDb: r.db });
       debugLine({ db: r.db, speaking: String(r.speaking), hz: r.hz ?? 0 });
@@ -292,7 +293,7 @@ async function runPrecise() {
   const oldBase = ctl.calib;
   app.sensors.gaze.setBase?.(null);
   try {
-    const result = await showPreciseCalibration(app.sensors.gaze, { signal: controller.signal, onFrame: (d) => { ctl.landmarks = d.landmarks; } });
+    const result = await showPreciseCalibration(app.sensors.gaze, { signal: controller.signal, onFrame: (d) => { trackFrame(d); } });
     if (token !== generation) return;
     const usablePartial = result.calib?.quality === 'partial' && result.calib?.screenModel?.usable;
     if (result.cancelled) setPreciseStatus('정밀 보정을 취소했습니다. 이전 기준을 유지합니다.');
@@ -324,7 +325,7 @@ function toggleTestMode() {
   if (ctl.running) { cancelOpening(); ctl.running = false; }
   for (const k of ['audio', 'gaze']) { app.sensors[k]?.stop?.(); app.sensors[k] = null; }
   ctl.tried = false;
-  ctl.landmarks = null;
+  ctl.landmarks = null; ctl.view = null;
   ctl.calib = EMPTY_CALIB();
   ctl.basicCalib = null;
   live.set({ progress: 0, micDb: null });
@@ -362,7 +363,7 @@ function changeDevice(kind, deviceId) {
     ctl.calib.baseDb = null;
   }
   ctl.tried = false;
-  ctl.landmarks = null;
+  ctl.landmarks = null; ctl.view = null;
   refresh({ camDeviceId: ctl.camDeviceId, micDeviceId: ctl.micDeviceId });
   runCalibration();
 }
@@ -548,7 +549,7 @@ export function enter(appRef, payload = {}) {
       if (a && step === 2) live.set({ micDb: a.read(null).db });
       if (g) {
         const d = g.detect(performance.now());
-        ctl.landmarks = d.landmarks;
+        trackFrame(d);
         if (step === 3 && ctl.calib.screenModel?.usable) {
           live.set({ verify: { screen: d.face ? predictScreenGaze(d.face, ctl.calib) : null } });
         }
@@ -557,6 +558,7 @@ export function enter(appRef, payload = {}) {
     return {
       video: g?.video ?? null,
       landmarks: ctl.landmarks,
+      head: ctl.view?.head, eye: ctl.view?.eye,
       status: 'idle',
       neutral: true,
       dir: 'front',
@@ -564,6 +566,12 @@ export function enter(appRef, payload = {}) {
       demoHint: g?.testMode ? '테스트 모드 · 가상 카메라로 동작 중입니다' : undefined,
     };
   });
+}
+
+/** 미리보기용: 얼굴 점과 함께 고개·눈 방향 판정을 기억해 방향 표시판으로 보여 줍니다(보정 전에는 카메라 정면 기준). */
+function trackFrame(d) {
+  ctl.landmarks = d?.landmarks ?? null;
+  ctl.view = d?.face ? analyzeGaze(d.face, ctl.calib) : null;
 }
 
 export function leave(next) {

@@ -1,5 +1,6 @@
-// p5 인스턴스: 좌우 반전된 웹캠 영상 + 얼굴 점(옅게) + 고개 화살표(굵게) + 눈 방향(작게)
-// 카메라가 없는 가상 얼굴은 얼굴 모양 대신 방향 표시판(고개 점·시선 원)으로 그립니다.
+// p5 인스턴스: 좌우 반전된 웹캠 영상 + 방향 표시판(고개 방향 민트 점 · 시선 노란 원).
+// 실제 카메라는 판정 결과(고개 각도·눈 방향)로, 카메라 없는 가상 얼굴은 landmarks.pose 로 그립니다.
+// 방향을 알 수 없을 때만 예전처럼 얼굴 점·화살표를 그립니다.
 // 얼굴 위 그래픽은 최소한으로: 고개 방향 1개, 눈 방향 2개, 점은 1/4만.
 import { STATUS_COLORS, THEME } from '../config.js';
 
@@ -7,6 +8,21 @@ const NOSE = 1;
 const IRIS = [468, 473];
 const VEC = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] };
 const VIRTUAL = { w: 640, h: 480 }; // 영상이 없을 때(데모) 기준 크기
+const DEG = Math.PI / 180;
+const EYE_SHIFT = 0.7; // 실제 카메라의 눈 방향(앞·좌·우·위·아래)을 표시판에서 옮기는 정도
+
+/**
+ * 표시판에 그릴 방향(화면 기준, 오른쪽·아래가 +).
+ * - 가상 얼굴: landmarks.pose (sensors/demo.js)
+ * - 실제 카메라: 판정 결과의 고개 각도(보정 기준 대비)와 눈 방향
+ */
+export function poseOf(st) {
+  if (st.landmarks?.pose) return st.landmarks.pose;
+  const h = st.head;
+  if (!st.landmarks || !Number.isFinite(h?.yaw) || !Number.isFinite(h?.pitch)) return null;
+  const v = VEC[st.eye?.dir] ?? [0, 0];
+  return { head: { x: Math.sin(h.yaw * DEG), y: -Math.sin(h.pitch * DEG) }, eye: { x: v[0] * EYE_SHIFT, y: v[1] * EYE_SHIFT } };
+}
 
 /**
  * @param {HTMLElement} parentEl
@@ -45,17 +61,20 @@ export function createWebcamSketch(parentEl, getState) {
       p.noStroke(); p.fill(col); p.triangle(0, 0, -weight * 3.2, -weight * 2, -weight * 3.2, weight * 2); p.pop();
     }
 
-    // 카메라 없는 가상 얼굴(테스트·데모): 얼굴 모양 대신 고개(민트 점)·시선(노란 원) 방향만 보여 주는 표시판
-    function drawPoseBoard(pose, fit) {
+    // 방향 표시판: 고개(민트 점)·시선(노란 원). onVideo 면 카메라 영상 위에서도 보이도록 대비를 높입니다.
+    function drawPoseBoard(pose, fit, onVideo) {
       const cx = p.width / 2, cy = fit.y + fit.h / 2;
       const R = Math.min(fit.w, fit.h) * 0.3;
-      const guide = p.color(THEME.stageMuted); guide.setAlpha(90);
+      const guide = p.color(onVideo ? '#ffffff' : THEME.stageMuted); guide.setAlpha(onVideo ? 150 : 90);
       p.noFill(); p.stroke(guide); p.strokeWeight(1);
       p.drawingContext.setLineDash([5, 6]); p.circle(cx, cy, R * 2.1); p.drawingContext.setLineDash([]);
       p.circle(cx, cy, R * 0.7);
       p.line(cx - 7, cy, cx + 7, cy); p.line(cx, cy - 7, cx, cy + 7);
 
-      const hx = cx + pose.head.x * R * 2.2, hy = cy + pose.head.y * R * 2.2;
+      // 고개를 크게 돌려도 점이 화면 밖으로 나가지 않게 바깥 원 근처에서 멈춥니다.
+      const reach = Math.min(1.35, Math.hypot(pose.head.x, pose.head.y) * 2.2);
+      const ang = Math.atan2(pose.head.y, pose.head.x);
+      const hx = cx + (reach ? Math.cos(ang) * reach * R : 0), hy = cy + (reach ? Math.sin(ang) * reach * R : 0);
       p.stroke(THEME.live); p.strokeWeight(2.5); p.line(cx, cy, hx, hy);
       p.noStroke(); p.fill(THEME.live); p.circle(hx, hy, Math.max(12, R * 0.13));
       const gx = hx + pose.eye.x * R * 0.6, gy = hy + pose.eye.y * R * 0.5;
@@ -63,6 +82,7 @@ export function createWebcamSketch(parentEl, getState) {
 
       p.noStroke(); p.textSize(12); p.textAlign(p.LEFT, p.CENTER);
       const ly = Math.min(p.height - 40, cy + R * 1.05 + 28), lx = cx - 62;
+      if (onVideo) { p.fill(0, 0, 0, 150); p.rect(lx - 12, ly - 12, 136, 24, 12); }
       p.fill(THEME.live); p.circle(lx, ly, 9);
       p.fill(THEME.stageMuted); p.text('고개 방향', lx + 9, ly);
       p.noFill(); p.stroke(STATUS_COLORS.warn); p.strokeWeight(2); p.circle(lx + 74, ly, 9);
@@ -102,7 +122,8 @@ export function createWebcamSketch(parentEl, getState) {
 
       const col = STATUS_COLORS[st.status] ?? STATUS_COLORS.idle;
       const lm = st.hideOverlay ? null : st.landmarks;
-      if (lm?.pose && !(v && v.videoWidth)) drawPoseBoard(lm.pose, fit);
+      const pose = st.hideOverlay ? null : poseOf(st);
+      if (pose) drawPoseBoard(pose, fit, !!(v && v.videoWidth));
       else if (lm) {
         const X = (pt) => p.width - (fit.x + pt.x * fit.w);
         const Y = (pt) => fit.y + pt.y * fit.h;
