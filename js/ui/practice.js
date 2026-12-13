@@ -16,6 +16,8 @@ import { MAX_HOLD_SEC } from '../analysis/gaze-timeline.js';
 import { createRecorder } from '../recorder.js';
 import { startRecording } from '../media-recorder.js';
 import { demoScene } from '../sensors/demo.js';
+import { splitScript, createScriptFollower } from '../analysis/script-follow.js';
+import { createSpeechListener } from '../sensors/speech.js';
 import { createWebcamSketch } from './webcam-sketch.js';
 import { createSparkline } from './sparkline-sketch.js';
 import { showToast } from './toast.js';
@@ -30,8 +32,22 @@ const GAZE_MIN_MS = 1000 / 30;
 const WAIT = '측정 대기';
 
 let app, root, raf, s, keyHandler, ui, live, unmount;
+let script = null; // 원고 자막: { lines, follower, listener }
+
+/** 원고 자막 줄 이동(목소리 또는 키보드) */
+function setScriptIndex(index, by) {
+  if (!script || !ui) return;
+  if (ui.get().scriptIndex === index) return;
+  ui.set({ scriptIndex: index });
+  if (s?.phase === 'live') s.scriptLog.push({ t: Math.max(0, t()), index, by });
+}
+
+function stopScript() {
+  script?.listener?.stop();
+}
 
 function newState(settings) {
+  const scriptLog = [];
   return {
     settings,
     phase: 'countdown',
@@ -52,6 +68,7 @@ function newState(settings) {
     speakHist: [],       // 최근 10초 { t, speaking }
     volHist: [],         // 최근 1초 말한 샘플의 기준 대비 dB
     liveMarkers: [],     // 모니터링 중 사용자가 표시한 시점
+    scriptLog,           // 원고 자막 줄이 바뀐 시점 { t, index, by }
     recording: null,
     sketches: [],
   };
@@ -234,6 +251,7 @@ async function finish() {
   const total = s.phase === 'live' ? t() : 0;
   session.phase = 'done';
   cancelAnimationFrame(raf);
+  stopScript();
   ui.set({ phase: 'done', recordState: '기록을 정리하는 중…' });
   const media = await (session.recording?.stop() ?? Promise.resolve({ blob: null, message: '녹화가 시작되지 않았습니다.' }));
   if (s !== session) return;
@@ -292,15 +310,25 @@ export function enter(appRef) {
   ui = createStore({
     phase: 'countdown', countdown: String(UI.countdownSec), recordState: '3초 카운트다운 후 시작', recording: false,
     focusMode: !!settings.focusMode, promptCollapsed: false, markCount: 0,
+    scriptIndex: 0, scriptStatus: '',
   });
   live = createStore({
     ...metricsSnapshot({ tt: 0, rate: null, volDelta: null, st: null }, settings, !!app.sensors.audio),
     gaze: { pillText: '측정 대기', cum: '누적 —', parts: null },
     demoScene: '',
   });
+  const scriptLines = splitScript(settings.script);
+  script = scriptLines.length ? { lines: scriptLines, follower: createScriptFollower(scriptLines), listener: null } : null;
+  if (script && settings.scriptFollow) {
+    const mine = script;
+    mine.listener = createSpeechListener({
+      onText: (text) => { if (script === mine && mine.follower.hear(text)) setScriptIndex(mine.follower.index, 'voice'); },
+      onStatus: ({ state, text }) => { if (script === mine && ui) ui.set({ scriptStatus: state === 'off' ? '' : text, scriptError: state === 'error' }); },
+    });
+  }
   const rateRange = rateGaugeRange(settings);
   unmount = mountScreen(root, h(PracticeScreen, {
-    settings, ui, live, actions, isDemo,
+    settings, ui, live, actions, isDemo, scriptLines,
     gauges: {
       rate: { ...rateRange, lo: settings.rateMin, hi: settings.rateMax, left: '느림', right: '빠름' },
       vol: { min: -UI.volumeGaugeDb, max: UI.volumeGaugeDb, lo: AUDIO.okRangeDb[0], hi: AUDIO.okRangeDb[1], left: '작음', right: '큼' },
@@ -325,6 +353,10 @@ export function enter(appRef) {
     } else if ((e.key === 'm' || e.key === 'M') && !e.metaKey && !e.ctrlKey && !e.altKey) {
       e.preventDefault();
       markMoment();
+    } else if (script && !e.metaKey && !e.ctrlKey && !e.altKey && !e.target?.closest?.('input, textarea, select')) {
+      // 원고 자막: →/PageDown 다음 줄, ←/PageUp 이전 줄 (발표용 리모컨도 PageDown/PageUp 을 보냅니다)
+      const delta = e.key === 'ArrowRight' || e.key === 'PageDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'PageUp' ? -1 : 0;
+      if (delta) { e.preventDefault(); setScriptIndex(script.follower.step(delta), 'key'); }
     }
   };
   window.addEventListener('keydown', keyHandler);
@@ -342,12 +374,14 @@ export function enter(appRef) {
     refHz: s.settings.calib.baseHz,
   })));
 
+  script?.listener?.start();
   raf = requestAnimationFrame(loop);
 }
 
 export function leave() {
   cancelAnimationFrame(raf);
   window.removeEventListener('keydown', keyHandler);
+  stopScript(); script = null;
   s?.recording?.stop();
   s?.sketches.forEach((sk) => sk.remove());
   unmount?.(); unmount = null;

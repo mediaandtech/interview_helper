@@ -6,7 +6,9 @@ import { enterRise } from '../motion.js';
 import { Button, IconButton, Icon, Field, Switch, Segmented, DeviceChip } from '../components/primitives.jsx';
 import { MiniGazeMap, Checklist } from '../components/meters.jsx';
 import { Dialog } from '../components/Dialog.jsx';
-import { CALIB } from '../../../config.js';
+import { CALIB, SCRIPT } from '../../../config.js';
+import { splitScript, decodeTextFile } from '../../../analysis/script-follow.js';
+import { speechSupported } from '../../../sensors/speech.js';
 
 const DURATIONS = ['1', '2', '3', '5'].map((v) => ({ value: v, label: `${v}분` }));
 
@@ -87,6 +89,16 @@ export function SetupScreen({ store, live, actions, vm: getVm }) {
   const fileRef = useRef(null);
   // 키워드 메모 펼침은 진입 시 한 번만 정하고 이후에는 사용자가 연 상태를 유지합니다(입력을 지워도 접히지 않음).
   const promptInitiallyOpen = useRef(!!f.promptNotes).current;
+  const scriptInitiallyOpen = useRef(!!f.script).current;
+  const scriptRef = useRef(null);
+  const scriptFileRef = useRef(null);
+  const scriptLines = splitScript(f.script).length;
+  const loadScriptFile = async (file) => {
+    if (!file) return;
+    const text = decodeTextFile(await file.arrayBuffer()).slice(0, SCRIPT.maxChars);
+    if (scriptRef.current) scriptRef.current.value = text;
+    actions.setForm({ script: text });
+  };
   useLayoutEffect(() => {
     if (lastStep.current === step) return;
     lastStep.current = step;
@@ -126,6 +138,23 @@ export function SetupScreen({ store, live, actions, vm: getVm }) {
               <textarea class="textarea prompt-textarea" id="prompt-notes" rows={2} maxLength={500} aria-label="렌즈 아래 키워드 메모"
                 placeholder="답변 중 카메라 렌즈 아래 작게 띄울 핵심 키워드 (예: 결론 → 경험 → 수치)"
                 defaultValue={f.promptNotes} onInput={(e) => actions.setForm({ promptNotes: e.currentTarget.value })} />
+            </details>
+            <details class="prompt-details script-details" id="script-details" open={scriptInitiallyOpen || undefined}>
+              <summary>원고 자막 (선택){scriptLines ? <span class="script-count"> · {scriptLines}줄</span> : null}</summary>
+              <div class="script-tools">
+                <span class="hint">연습 중 카메라 위쪽에 한 줄씩 띄웁니다.</span>
+                <Button id="script-file-open" variant="ghost" size="sm" icon="upload" onClick={() => scriptFileRef.current?.click()}>txt 불러오기</Button>
+                <input type="file" id="script-file" accept=".txt,text/plain" hidden ref={scriptFileRef}
+                  onChange={(e) => { const file = e.currentTarget.files?.[0]; e.currentTarget.value = ''; loadScriptFile(file); }} />
+              </div>
+              <textarea class="textarea script-textarea" id="script-text" rows={5} maxLength={SCRIPT.maxChars} aria-label="원고 자막" ref={scriptRef}
+                placeholder={'연습할 때 읽을 원고를 붙여 넣으세요.\n줄바꿈과 문장 끝(. ? !)을 기준으로 한 줄씩 보여 줍니다.'}
+                defaultValue={f.script} onInput={(e) => actions.setForm({ script: e.currentTarget.value })} />
+              <Switch id="script-follow" label="목소리로 원고 넘기기"
+                hint={speechSupported()
+                  ? '읽는 목소리를 알아듣고 다음 줄로 넘깁니다. 브라우저 음성 인식을 쓰므로 음성이 Google(Chrome)·Microsoft(Edge) 서버로 전송됩니다. 끄면 ←/→ 키로 넘깁니다.'
+                  : '이 브라우저는 음성 인식을 지원하지 않습니다. Chrome·Edge에서 사용할 수 있으며, 지금은 ←/→ 키로 넘깁니다.'}
+                checked={!!f.scriptFollow} disabled={!speechSupported()} onChange={(v) => actions.setForm({ scriptFollow: v })} />
             </details>
             <Field label="목표 답변 시간">
               <div class="flex flex-wrap items-center gap-2.5">
@@ -277,7 +306,8 @@ export function SetupScreen({ store, live, actions, vm: getVm }) {
       <Dialog id="privacy-modal" open={st.privacyOpen} onClose={actions.closePrivacy} title="로컬 처리 및 보관 안내"
         footer={<Button variant="outline" size="sm" data-close-dialog onClick={actions.closePrivacy}>확인</Button>}>
         <ul class="info-list">
-          <li><b>100% 브라우저 로컬 처리:</b> 영상·음성·메모는 외부 서버로 전송되지 않으며 외부 음성 인식도 사용하지 않습니다.</li>
+          <li><b>브라우저 로컬 처리:</b> 영상·음성·메모는 외부 서버로 전송되지 않습니다.</li>
+          <li><b>예외 · 원고 자막의 "목소리로 원고 넘기기":</b> 이 기능을 켜고 원고를 넣은 경우에만, 연습 중 음성이 브라우저 음성 인식(Chrome은 Google, Edge는 Microsoft 서버)으로 전송되어 글자로 바뀝니다. 끄면 외부 전송 없이 ←/→ 키로 넘깁니다.</li>
           <li><b>임시 메모리 보관:</b> 실제 기록은 현재 탭 메모리에 최근 5개까지 유지되며, 새로고침하거나 탭을 닫으면 사라집니다.</li>
           <li><b>비평가 셀프 모니터:</b> 속도·음량·시선은 스스로 돌아보기 위한 참고 수치이며 점수나 합격을 평가하지 않습니다.</li>
         </ul>

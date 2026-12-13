@@ -1,6 +1,6 @@
 // ① 3단계 연습 준비 컨트롤러: 1. 연습 설정 → 2. 장치 확인 → 3. 시선 개인화 & 시작
 // 장치·보정·세대(generation) 처리는 이 컨트롤러가 소유하고, 화면은 Preact(SetupScreen)가 저장소를 구독해 그립니다.
-import { PRESETS, CALIB, GAZE } from '../config.js';
+import { PRESETS, CALIB, GAZE, SCRIPT } from '../config.js';
 import { calibrateVoice } from '../analysis/audio-math.js';
 import { createWebcamSketch } from './webcam-sketch.js';
 import { createDemoAudio, createDemoGaze, createTestAudio, createTestGaze, DEMO_CALIB } from '../sensors/demo.js';
@@ -80,6 +80,8 @@ function readForm() {
     eyeMethod: f.eyeMethod,
     question: String(f.question ?? '').trim(),
     promptNotes: String(f.promptNotes ?? '').trim(),
+    script: String(f.script ?? '').trim().slice(0, SCRIPT.maxChars),
+    scriptFollow: !!f.scriptFollow,
     recordAnswer: !!f.recordAnswer,
     focusMode: !!f.focusMode,
   };
@@ -492,6 +494,8 @@ export function enter(appRef, payload = {}) {
     form: {
       question: s?.question ?? '',
       promptNotes: s?.promptNotes ?? '',
+      script: s?.script ?? '',
+      scriptFollow: s?.scriptFollow ?? true,
       durMin: String(Math.max(1, Math.round((s?.durationSec ?? 120) / 60))),
       rateMin: String(s?.rateMin ?? preset.rateMin),
       rateMax: String(s?.rateMax ?? preset.rateMax),

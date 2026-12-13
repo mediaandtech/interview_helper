@@ -761,6 +761,12 @@ dialog.studio-dialog::backdrop { background: var(--scrim); backdrop-filter: blur
 .prompt-details > summary { font-size: 12px; font-weight: 650; color: var(--muted-foreground); }
 .prompt-details[open] > summary { color: var(--foreground); margin-bottom: 8px; }
 .prompt-textarea { min-height: 54px !important; font-size: 13px; padding: 7px 10px !important; }
+.script-details[open] { display: flex; flex-direction: column; gap: 8px; }
+.script-details[open] > summary { margin-bottom: 0; }
+.script-count { font-weight: 500; color: var(--muted-foreground); }
+.script-tools { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.script-tools .hint { font-size: 12px; }
+.script-textarea { min-height: 110px !important; font-size: 13px; padding: 8px 10px !important; line-height: 1.55; }
 
 /* ── ② 실시간 모니터링 & 정밀 보정 (v6 어두운 딥 포레스트 무대) ── */
 .practice, .precise-dialog {
@@ -838,16 +844,26 @@ dialog.studio-dialog::backdrop { background: var(--scrim); backdrop-filter: blur
 .gaze-pill .cum { border-left: 1px solid var(--stage-line); padding-left: 10px; font-size: 12px; color: var(--stage-muted); font-weight: 500; }
 .countdown { position: absolute; inset: 0; z-index: 3; display: grid; place-items: center; color: var(--live); font-size: min(20vw, 150px); font-weight: 800; font-variant-numeric: tabular-nums; pointer-events: none; }
 .countdown:empty { display: none; }
-.lens-prompt {
+/* 카메라 위쪽 가운데(렌즈 가까이): 키워드 메모 + 원고 자막 */
+.cam-top {
   position: absolute;
-  top: 12px;
+  top: 60px; /* 왼쪽 위 시선 표시·오른쪽 위 배지 아래 */
   left: 50%;
   transform: translateX(-50%);
   z-index: 3;
+  width: min(760px, calc(100% - 48px));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+.cam-top > * { pointer-events: auto; }
+.lens-prompt {
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  max-width: min(440px, calc(100% - 220px));
+  max-width: min(440px, 100%);
   padding: 7px 12px;
   border-radius: var(--radius-md);
   border: 1px solid var(--stage-line);
@@ -870,6 +886,22 @@ dialog.studio-dialog::backdrop { background: var(--scrim); backdrop-filter: blur
   font-weight: 650;
 }
 .lens-prompt-toggle:hover { color: var(--stage-text); }
+.script-prompter {
+  width: 100%;
+  padding: 12px 18px 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--stage-line);
+  background: var(--scrim-strong);
+  backdrop-filter: blur(8px);
+  color: var(--stage-text);
+  text-align: center;
+}
+.script-line { font-size: 20px; font-weight: 700; line-height: 1.45; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.script-next { margin-top: 4px; font-size: 14px; line-height: 1.45; color: var(--stage-muted); overflow-wrap: anywhere; }
+.script-meta { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; margin-top: 8px; font-size: 11px; color: var(--stage-muted); }
+.script-pos { font-variant-numeric: tabular-nums; }
+.script-status { color: var(--live); }
+.script-status.is-error { color: var(--cream); }
 .angles {
   position: absolute;
   bottom: 14px;
@@ -1474,7 +1506,8 @@ dialog.studio-dialog::backdrop { background: var(--scrim); backdrop-filter: blur
   .kpi-pill small { white-space: normal; max-width: none; }
   .sample-description { white-space: normal; }
   .shortcut-hint { display: none; }
-  .lens-prompt { max-width: calc(100% - 24px); top: 54px; }
+  .cam-top { width: calc(100% - 24px); top: 54px; }
+  .script-line { font-size: 16px; }
   .session-switcher { max-width: 100%; width: 100% !important; }
   .filter-chip, .speed-pill { min-height: 36px; padding: 6px 11px; }
   #debug { left: 8px; }
