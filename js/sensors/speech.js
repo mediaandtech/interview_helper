@@ -9,7 +9,7 @@ export function speechSupported() {
 const ERROR_TEXT = {
   'not-allowed': '마이크 권한이 없어 음성 인식을 쓸 수 없습니다',
   'service-not-allowed': '이 브라우저에서 음성 인식을 쓸 수 없습니다',
-  network: '인터넷 연결이 없어 음성 인식을 쓸 수 없습니다',
+  network: '인터넷 연결이 불안정해 음성 인식을 멈췄습니다 · ←/→ 키로 넘기세요',
   'audio-capture': '마이크를 찾을 수 없어 음성 인식을 쓸 수 없습니다',
   'language-not-supported': '한국어 음성 인식을 지원하지 않습니다',
 };
@@ -26,11 +26,14 @@ export function createSpeechListener({ onText, onStatus }) {
   let active = false;
   let fatal = false;
   let restartTimer = 0;
+  let netRetries = 0;      // 연결이 잠깐 끊긴 경우 몇 번은 다시 시도합니다
+  const MAX_NET_RETRIES = 3;
 
   rec.onResult = () => {
     // 이번 인식 세션에서 들은 말 전체(확정 + 중간 결과)를 이어 붙여 넘깁니다.
     const results = rec.resultJSON?.results;
     if (!results) return;
+    netRetries = 0;
     let text = '';
     for (let i = 0; i < results.length; i++) text += `${results[i][0]?.transcript ?? ''} `;
     onText(text);
@@ -39,13 +42,19 @@ export function createSpeechListener({ onText, onStatus }) {
   rec.onError = (e) => {
     const code = e?.error ?? '';
     if (code === 'no-speech' || code === 'aborted') return; // 잠깐 조용했을 뿐: 다시 시작
+    if (code === 'network' && netRetries < MAX_NET_RETRIES) {
+      netRetries++;
+      onStatus({ state: 'listening', text: '연결이 불안정해 다시 연결하는 중…' });
+      return; // onEnd 에서 조금 기다렸다가 다시 시작
+    }
     if (ERROR_TEXT[code]) { fatal = true; onStatus({ state: 'error', text: ERROR_TEXT[code] }); }
   };
   // 브라우저는 조용하거나 일정 시간이 지나면 인식을 스스로 끝냅니다. 연습 중이면 다시 켭니다.
   rec.onEnd = () => {
     if (!active || fatal) return;
     clearTimeout(restartTimer);
-    restartTimer = setTimeout(() => { if (active && !fatal) safeStart(); }, 250);
+    const wait = netRetries ? 1000 * 2 ** (netRetries - 1) : 250; // 연결 오류 뒤에는 1·2·4초 기다림
+    restartTimer = setTimeout(() => { if (active && !fatal) safeStart(); }, wait);
   };
 
   const safeStart = () => {
@@ -55,7 +64,7 @@ export function createSpeechListener({ onText, onStatus }) {
   return {
     start() {
       if (active) return;
-      active = true; fatal = false;
+      active = true; fatal = false; netRetries = 0;
       safeStart();
     },
     stop() {

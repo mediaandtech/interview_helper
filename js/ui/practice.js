@@ -35,11 +35,9 @@ let app, root, raf, s, keyHandler, ui, live, unmount;
 let script = null; // 원고 자막: { lines, follower, listener }
 
 /** 원고 자막 줄 이동(목소리 또는 키보드) */
-function setScriptIndex(index, by) {
+function setScriptIndex(index) {
   if (!script || !ui) return;
-  if (ui.get().scriptIndex === index) return;
-  ui.set({ scriptIndex: index });
-  if (s?.phase === 'live') s.scriptLog.push({ t: Math.max(0, t()), index, by });
+  if (ui.get().scriptIndex !== index) ui.set({ scriptIndex: index });
 }
 
 function stopScript() {
@@ -47,7 +45,6 @@ function stopScript() {
 }
 
 function newState(settings) {
-  const scriptLog = [];
   return {
     settings,
     phase: 'countdown',
@@ -68,7 +65,6 @@ function newState(settings) {
     speakHist: [],       // 최근 10초 { t, speaking }
     volHist: [],         // 최근 1초 말한 샘플의 기준 대비 dB
     liveMarkers: [],     // 모니터링 중 사용자가 표시한 시점
-    scriptLog,           // 원고 자막 줄이 바뀐 시점 { t, index, by }
     recording: null,
     sketches: [],
   };
@@ -310,7 +306,7 @@ export function enter(appRef) {
   ui = createStore({
     phase: 'countdown', countdown: String(UI.countdownSec), recordState: '3초 카운트다운 후 시작', recording: false,
     focusMode: !!settings.focusMode, promptCollapsed: false, markCount: 0,
-    scriptIndex: 0, scriptStatus: '',
+    scriptIndex: 0, scriptStatus: '', scriptError: false,
   });
   live = createStore({
     ...metricsSnapshot({ tt: 0, rate: null, volDelta: null, st: null }, settings, !!app.sensors.audio),
@@ -319,12 +315,18 @@ export function enter(appRef) {
   });
   const scriptLines = splitScript(settings.script);
   script = scriptLines.length ? { lines: scriptLines, follower: createScriptFollower(scriptLines), listener: null } : null;
-  if (script && settings.scriptFollow) {
+  const isTest = !!app.sensors.audio?.testMode || !!app.sensors.gaze?.testMode;
+  const isDemoSensors = !!(app.sensors.audio?.demo || app.sensors.gaze?.demo);
+  // 테스트·데모 모드는 카메라·마이크 없이 흐름만 확인하므로 실제 마이크와 외부 음성 인식을 켜지 않습니다.
+  const voiceFollow = !!settings.scriptFollow && !isTest && !isDemoSensors;
+  if (script && voiceFollow) {
     const mine = script;
     mine.listener = createSpeechListener({
-      onText: (text) => { if (script === mine && mine.follower.hear(text)) setScriptIndex(mine.follower.index, 'voice'); },
+      onText: (text) => { if (script === mine && mine.follower.hear(text)) setScriptIndex(mine.follower.index); },
       onStatus: ({ state, text }) => { if (script === mine && ui) ui.set({ scriptStatus: state === 'off' ? '' : text, scriptError: state === 'error' }); },
     });
+  } else if (script && settings.scriptFollow) {
+    ui.set({ scriptStatus: '테스트 모드에서는 음성 인식을 켜지 않습니다' });
   }
   const rateRange = rateGaugeRange(settings);
   unmount = mountScreen(root, h(PracticeScreen, {
@@ -356,7 +358,7 @@ export function enter(appRef) {
     } else if (script && !e.metaKey && !e.ctrlKey && !e.altKey && !e.target?.closest?.('input, textarea, select')) {
       // 원고 자막: →/PageDown 다음 줄, ←/PageUp 이전 줄 (발표용 리모컨도 PageDown/PageUp 을 보냅니다)
       const delta = e.key === 'ArrowRight' || e.key === 'PageDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'PageUp' ? -1 : 0;
-      if (delta) { e.preventDefault(); setScriptIndex(script.follower.step(delta), 'key'); }
+      if (delta) { e.preventDefault(); setScriptIndex(script.follower.step(delta)); }
     }
   };
   window.addEventListener('keydown', keyHandler);

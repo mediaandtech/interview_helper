@@ -24,9 +24,51 @@ export function splitScript(text) {
   return lines;
 }
 
-/** 비교용: 띄어쓰기·문장부호를 없애고 소문자로 */
+const DIGIT_KO = '영일이삼사오육칠팔구';
+const SMALL_UNITS = ['', '십', '백', '천'];
+const BIG_UNITS = ['', '만', '억', '조', '경'];
+
+/** 정수(숫자 문자열)를 한자어 읽기로: 15 → 십오, 2026 → 이천이십육, 10000 → 만 */
+export function readNumberKo(digits) {
+  const str = String(digits).replace(/^0+/, '');
+  if (!str) return '영';
+  if (str.length > 20) return [...str].map((d) => DIGIT_KO[d]).join(''); // 아주 긴 숫자는 한 자리씩
+  let out = '';
+  const groups = [];
+  for (let end = str.length; end > 0; end -= 4) groups.unshift(str.slice(Math.max(0, end - 4), end));
+  groups.forEach((group, gi) => {
+    const big = groups.length - 1 - gi;
+    let part = '';
+    [...group.padStart(4, '0')].forEach((d, i) => {
+      const n = Number(d);
+      if (!n) return;
+      const unit = SMALL_UNITS[3 - i];
+      part += (n === 1 && unit ? '' : DIGIT_KO[n]) + unit; // 10 → 십 (일십 아님)
+    });
+    if (!part) return;
+    if (big === 1 && part === '일') part = ''; // 10000 → 만 (일만 아님)
+    out += part + BIG_UNITS[big];
+  });
+  return out;
+}
+
+/**
+ * 비교용: 띄어쓰기·문장부호를 없애고 소문자로.
+ * 음성 인식은 숫자를 '15%', '3년'처럼 적고 원고는 '십오 퍼센트', '삼 년'일 수 있어 숫자는 한글 읽기로 맞춥니다.
+ */
 export function normalizeText(s) {
-  return String(s ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+  return String(s ?? '')
+    .toLowerCase()
+    .replace(/(\d),(?=\d{3}(?!\d))/g, '$1')          // 1,000 → 1000
+    .replace(/%/g, '퍼센트')
+    .replace(/(\d+)\.(\d+)/g, (_, a, b) => `${readNumberKo(a)}점${[...b].map((d) => DIGIT_KO[d]).join('')}`)
+    .replace(/\d+/g, (d) => readNumberKo(d))
+    .replace(/[^\p{L}\p{N}]+/gu, '');
+}
+
+/** 비교 글자 수에 따라 허용하는 틀린 글자 수. 짧게 들었을 때는 더 엄격하게 봅니다. */
+export function allowedErrors(len) {
+  return Math.max(0, Math.floor(len * SCRIPT.maxErrorRatio) - 1);
 }
 
 /**
@@ -64,6 +106,7 @@ export function createScriptFollower(lines) {
   const joined = norm.join('');
   let pos = 0;            // 원고에서 지금까지 읽은 위치(정규화 글자 기준)
   let lastHeard = '';
+  let skip = 0;           // 키로 줄을 옮긴 뒤에는 그 전에 들은 말을 비교에서 뺍니다(들은 말 기준 글자 수)
 
   const lineAt = (p) => {
     for (let i = norm.length - 1; i >= 0; i--) {
@@ -81,13 +124,15 @@ export function createScriptFollower(lines) {
     hear(transcript) {
       const heard = normalizeText(transcript);
       if (heard === lastHeard) return false;
+      // 음성 인식이 새로 시작되면 들은 말이 처음부터 다시 쌓이므로 건너뛸 부분도 없어집니다.
+      if (heard.length < skip || !heard.startsWith(lastHeard.slice(0, Math.min(skip, 4)))) skip = 0;
       lastHeard = heard;
-      const tail = heard.slice(-SCRIPT.matchChars);
+      const tail = heard.slice(skip).slice(-SCRIPT.matchChars);
       if (tail.length < SCRIPT.minMatchChars) return false;
       const from = Math.max(0, pos - SCRIPT.lookBackChars);
       const to = Math.min(joined.length, pos + SCRIPT.lookAheadChars);
       const { end, dist } = fuzzyFind(tail, joined.slice(from, to));
-      if (end < 0 || dist > Math.floor(tail.length * SCRIPT.maxErrorRatio)) return false;
+      if (end < 0 || dist > allowedErrors(tail.length)) return false;
       const next = from + end;
       if (next <= pos) return false;
       const before = this.index;
@@ -98,7 +143,7 @@ export function createScriptFollower(lines) {
     step(delta) {
       const target = Math.max(0, Math.min(lines.length, this.index + delta));
       pos = target >= lines.length ? joined.length : starts[target];
-      lastHeard = '';
+      skip = lastHeard.length;
       return target;
     },
   };

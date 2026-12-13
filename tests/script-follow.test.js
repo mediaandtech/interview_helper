@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { splitScript, normalizeText, fuzzyFind, createScriptFollower, decodeTextFile } from '../js/analysis/script-follow.js';
+import { splitScript, normalizeText, readNumberKo, fuzzyFind, createScriptFollower, decodeTextFile } from '../js/analysis/script-follow.js';
 
 const SCRIPT_TEXT = `안녕하세요, 지원자 홍길동입니다.
 저는 3년 동안 고객 데이터를 분석하며 서비스 개선 업무를 해 왔습니다.
@@ -23,11 +23,20 @@ test('normalizeText: 띄어쓰기·문장부호 제거', () => {
   assert.equal(normalizeText(' 안녕하세요, 지원자 Hong!  '), '안녕하세요지원자hong');
 });
 
+test('normalizeText: 숫자는 한글 읽기로 맞춘다(인식 결과 15% ↔ 원고 십오 퍼센트)', () => {
+  assert.equal(normalizeText('15%'), normalizeText('십오 퍼센트'));
+  assert.equal(normalizeText('3년'), normalizeText('삼 년'));
+  assert.equal(normalizeText('1,500명'), '천오백명');
+  assert.equal(normalizeText('3.5점'), '삼점오점');
+  assert.deepEqual(['0', '10', '11', '101', '1000', '10000', '20000', '100000000', '2026'].map(readNumberKo),
+    ['영', '십', '십일', '백일', '천', '만', '이만', '일억', '이천이십육']);
+});
+
 test('fuzzyFind: 조금 틀려도 가장 가까운 끝 위치를 찾는다', () => {
   const hay = normalizeText('저는 3년 동안 고객 데이터를 분석하며');
   const exact = fuzzyFind('고객데이터', hay);
   assert.equal(exact.dist, 0);
-  assert.equal(hay.slice(0, exact.end), '저는3년동안고객데이터');
+  assert.equal(hay.slice(0, exact.end), '저는삼년동안고객데이터');
   const typo = fuzzyFind('고객대이터', hay);
   assert.equal(typo.dist, 1);
   assert.equal(typo.end, exact.end);
@@ -58,6 +67,32 @@ test('follower: 원고와 상관없는 말(애드리브)에는 움직이지 않�
   const f = createScriptFollower(splitScript(SCRIPT_TEXT));
   assert.equal(f.hear('오늘 날씨가 정말 좋네요 잠깐만요'), false);
   assert.equal(f.index, 0);
+});
+
+test('follower: 원고는 한글로, 인식은 숫자로 적어도 줄 끝에서 넘어간다', () => {
+  const f = createScriptFollower(['전환율이 십오 퍼센트 올랐습니다.', '감사합니다.']);
+  f.hear('전환율이 15% 올랐습니다');
+  assert.equal(f.index, 1);
+});
+
+test('follower: 원고에 있는 짧고 흔한 말 한마디로는 다음 줄로 앞지르지 않는다', () => {
+  const f = createScriptFollower(splitScript(SCRIPT_TEXT));
+  let heard = '';
+  for (const w of '데이터를 보면서'.split(' ')) { heard += `${w} `; f.hear(heard); }
+  assert.equal(f.index, 0);
+});
+
+test('follower: ←로 되돌린 뒤 다시 읽으면 앞서 들은 말 때문에 바로 앞으로 튀지 않는다', () => {
+  const lines = splitScript(SCRIPT_TEXT);
+  const f = createScriptFollower(lines);
+  let heard = '';
+  for (const w of `${lines[0]} ${lines[1]}`.split(' ')) { heard += `${w} `; f.hear(heard); }
+  assert.equal(f.index, 2);
+  assert.equal(f.step(-1), 1);
+  const words = lines[1].split(' ');
+  for (const w of words.slice(0, 4)) { heard += `${w} `; f.hear(heard); assert.equal(f.index, 1); }
+  for (const w of words.slice(4)) { heard += `${w} `; f.hear(heard); }
+  assert.equal(f.index, 2);
 });
 
 test('follower: 멀리 떨어진 뒷부분으로는 한 번에 건너뛰지 않는다', () => {

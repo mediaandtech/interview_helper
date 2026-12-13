@@ -144,7 +144,9 @@ async function deleteMedia() {
 function downloadNotes() {
   closeMenu();
   const { id, date, settings, samples, review, reflection, markers, demo, testMode } = current;
-  download(new Blob([JSON.stringify({ id, date, settings, samples, review, reflection, markers, demo: !!demo, testMode: !!testMode }, null, 2)], { type: 'application/json' }), `review-${id}.json`);
+  // 원고 자막 전문은 내려받는 리포트에 넣지 않습니다(측정·복기에 쓰이지 않음).
+  const { script: _script, ...exportSettings } = settings ?? {};
+  download(new Blob([JSON.stringify({ id, date, settings: exportSettings, samples, review, reflection, markers, demo: !!demo, testMode: !!testMode }, null, 2)], { type: 'application/json' }), `review-${id}.json`);
   showToast('측정값 · 메모 JSON을 저장했습니다.');
 }
 

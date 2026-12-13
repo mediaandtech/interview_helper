@@ -9,6 +9,7 @@ import { Dialog } from '../components/Dialog.jsx';
 import { CALIB, SCRIPT } from '../../../config.js';
 import { splitScript, decodeTextFile } from '../../../analysis/script-follow.js';
 import { speechSupported } from '../../../sensors/speech.js';
+import { showToast } from '../../toast.js';
 
 const DURATIONS = ['1', '2', '3', '5'].map((v) => ({ value: v, label: `${v}분` }));
 
@@ -93,9 +94,15 @@ export function SetupScreen({ store, live, actions, vm: getVm }) {
   const scriptRef = useRef(null);
   const scriptFileRef = useRef(null);
   const scriptLines = splitScript(f.script).length;
+  const canListen = speechSupported();
   const loadScriptFile = async (file) => {
     if (!file) return;
-    const text = decodeTextFile(await file.arrayBuffer()).slice(0, SCRIPT.maxChars);
+    if (file.size > SCRIPT.maxFileBytes) { showToast(`원고 파일이 너무 큽니다 (최대 ${SCRIPT.maxFileBytes / (1024 * 1024)}MB).`, 3200); return; }
+    const buffer = await file.arrayBuffer().catch(() => null);
+    if (!buffer) { showToast('원고 파일을 읽지 못했습니다.', 3200); return; }
+    const full = decodeTextFile(buffer);
+    const text = full.slice(0, SCRIPT.maxChars);
+    if (full.length > text.length) showToast(`원고가 길어 앞쪽 ${SCRIPT.maxChars.toLocaleString()}자만 불러왔습니다.`, 3200);
     if (scriptRef.current) scriptRef.current.value = text;
     actions.setForm({ script: text });
   };
@@ -151,10 +158,10 @@ export function SetupScreen({ store, live, actions, vm: getVm }) {
                 placeholder={'연습할 때 읽을 원고를 붙여 넣으세요.\n줄바꿈과 문장 끝(. ? !)을 기준으로 한 줄씩 보여 줍니다.'}
                 defaultValue={f.script} onInput={(e) => actions.setForm({ script: e.currentTarget.value })} />
               <Switch id="script-follow" label="목소리로 원고 넘기기"
-                hint={speechSupported()
-                  ? '읽는 목소리를 알아듣고 다음 줄로 넘깁니다. 브라우저 음성 인식을 쓰므로 음성이 Google(Chrome)·Microsoft(Edge) 서버로 전송됩니다. 끄면 ←/→ 키로 넘깁니다.'
+                hint={canListen
+                  ? '켜면 읽는 목소리를 알아듣고 다음 줄로 넘깁니다. 브라우저 음성 인식을 쓰므로 연습 중 음성이 Google(Chrome)·Microsoft(Edge) 서버로 전송됩니다. 꺼 두면 ←/→ 키로 넘깁니다.'
                   : '이 브라우저는 음성 인식을 지원하지 않습니다. Chrome·Edge에서 사용할 수 있으며, 지금은 ←/→ 키로 넘깁니다.'}
-                checked={!!f.scriptFollow} disabled={!speechSupported()} onChange={(v) => actions.setForm({ scriptFollow: v })} />
+                checked={canListen && !!f.scriptFollow} disabled={!canListen} onChange={(v) => actions.setForm({ scriptFollow: v })} />
             </details>
             <Field label="목표 답변 시간">
               <div class="flex flex-wrap items-center gap-2.5">
