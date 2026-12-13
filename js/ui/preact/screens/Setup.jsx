@@ -88,8 +88,7 @@ export function SetupScreen({ store, live, actions, vm: getVm }) {
   const panels = useRef({});
   const lastStep = useRef(step);
   const fileRef = useRef(null);
-  // 키워드 메모 펼침은 진입 시 한 번만 정하고 이후에는 사용자가 연 상태를 유지합니다(입력을 지워도 접히지 않음).
-  const promptInitiallyOpen = useRef(!!f.promptNotes).current;
+  // 원고 자막 펼침은 진입 시 한 번만 정하고 이후에는 사용자가 연 상태를 유지합니다(입력을 지워도 접히지 않음).
   const scriptInitiallyOpen = useRef(!!f.script).current;
   const scriptRef = useRef(null);
   const scriptFileRef = useRef(null);
@@ -140,12 +139,6 @@ export function SetupScreen({ store, live, actions, vm: getVm }) {
                 defaultValue={f.question} onInput={(e) => actions.setForm({ question: e.currentTarget.value })} />
               <datalist id="recent-questions">{st.recentQuestions.map((q) => <option key={q} value={q} />)}</datalist>
             </Field>
-            <details class="prompt-details" id="prompt-details" open={promptInitiallyOpen || undefined}>
-              <summary>렌즈 아래 키워드 메모 (선택)</summary>
-              <textarea class="textarea prompt-textarea" id="prompt-notes" rows={2} maxLength={500} aria-label="렌즈 아래 키워드 메모"
-                placeholder="답변 중 카메라 렌즈 아래 작게 띄울 핵심 키워드 (예: 결론 → 경험 → 수치)"
-                defaultValue={f.promptNotes} onInput={(e) => actions.setForm({ promptNotes: e.currentTarget.value })} />
-            </details>
             <details class="prompt-details script-details" id="script-details" open={scriptInitiallyOpen || undefined}>
               <summary>원고 자막 (선택){scriptLines ? <span class="script-count"> · {scriptLines}줄</span> : null}</summary>
               <div class="script-tools">
@@ -159,7 +152,7 @@ export function SetupScreen({ store, live, actions, vm: getVm }) {
                 defaultValue={f.script} onInput={(e) => actions.setForm({ script: e.currentTarget.value })} />
               <Switch id="script-follow" label="목소리로 원고 넘기기"
                 hint={canListen
-                  ? '켜면 읽는 목소리를 알아듣고 다음 줄로 넘깁니다. 브라우저 음성 인식을 쓰므로 연습 중 음성이 Google(Chrome)·Microsoft(Edge) 서버로 전송됩니다. 꺼 두면 ←/→ 키로 넘깁니다.'
+                  ? '켜면 읽는 목소리를 알아듣고 다음 줄로 넘깁니다.'
                   : '이 브라우저는 음성 인식을 지원하지 않습니다. Chrome·Edge에서 사용할 수 있으며, 지금은 ←/→ 키로 넘깁니다.'}
                 checked={canListen && !!f.scriptFollow} disabled={!canListen} onChange={(v) => actions.setForm({ scriptFollow: v })} />
             </details>

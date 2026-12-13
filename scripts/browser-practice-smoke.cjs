@@ -58,10 +58,10 @@ const {launchBrowser,artifactPath}=require('./browser-support.cjs');
   const rafSetupAgain=await rafRate();
   if(rafSetupAgain>rafSetup*1.5+10) throw Error(`RAF loops accumulate: ${rafSetup} → ${rafSetupAgain} per 500ms`);
 
-  // 2) 녹화 시작 후 측정값 토글·키워드 메모 토글을 반복해도 녹화·카메라 재시작 없음
-  await page.evaluate(()=>{window.__recorders=0;startPractice({},{promptNotes:'결론 → 경험'});});
+  // 2) 녹화 시작 후 측정값 토글·원고 자막 넘기기를 반복해도 녹화·카메라 재시작 없음
+  await page.evaluate(()=>{window.__recorders=0;startPractice({},{script:'첫 번째 줄을 읽습니다.\n두 번째 줄을 읽습니다.',scriptFollow:false});});
   await page.locator('#rec-badge').waitFor({state:'visible',timeout:6000});
-  for(let i=0;i<6;i++){await page.locator('#toggle-metrics').click();await page.locator('#toggle-prompt').click();}
+  for(let i=0;i<6;i++){await page.locator('#toggle-metrics').click();await page.keyboard.press(i%2?'ArrowLeft':'ArrowRight');}
   const rec=await page.evaluate(()=>({recorders:window.__recorders,canvases:document.querySelectorAll('#cam canvas').length}));
   if(rec.recorders!==1) throw Error('recording restarted by re-render: '+rec.recorders);
   if(rec.canvases!==1) throw Error('camera canvas recreated: '+rec.canvases);

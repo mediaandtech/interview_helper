@@ -79,7 +79,6 @@ function readForm() {
     presetKey: ctl.presetKey, durationSec, rateMin, rateMax, gazeLimits,
     eyeMethod: f.eyeMethod,
     question: String(f.question ?? '').trim(),
-    promptNotes: String(f.promptNotes ?? '').trim(),
     script: String(f.script ?? '').trim().slice(0, SCRIPT.maxChars),
     scriptFollow: !!f.scriptFollow,
     recordAnswer: !!f.recordAnswer,
@@ -493,7 +492,6 @@ export function enter(appRef, payload = {}) {
     recentQuestions,
     form: {
       question: s?.question ?? '',
-      promptNotes: s?.promptNotes ?? '',
       script: s?.script ?? '',
       scriptFollow: s?.scriptFollow ?? true, // 기본 켬(원고를 넣었을 때만 동작, 음성이 브라우저 음성 인식 서버로 전송됨)
       durMin: String(Math.max(1, Math.round((s?.durationSec ?? 120) / 60))),

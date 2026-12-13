@@ -138,16 +138,7 @@ export function PracticeScreen({ settings, ui, live, actions, isDemo, gauges, sh
           <div class="cam-canvas" id="cam-canvas" />
           <GazePill live={live} />
           <Countdown ui={ui} />
-          <div class="cam-top">
-            {settings.promptNotes ? (
-              <div class={`lens-prompt${st.promptCollapsed ? ' is-collapsed' : ''}`} id="lens-prompt">
-                <span class="lens-prompt-text">{settings.promptNotes}</span>
-                <button type="button" class="lens-prompt-toggle" id="toggle-prompt" aria-label={st.promptCollapsed ? '키워드 메모 보기' : '키워드 메모 숨기기'}
-                  onClick={actions.togglePrompt}>{st.promptCollapsed ? '메모 보기' : '숨김'}</button>
-              </div>
-            ) : null}
-            {scriptLines.length ? <ScriptPrompter ui={ui} lines={scriptLines} /> : null}
-          </div>
+          {scriptLines.length ? <div class="cam-top"><ScriptPrompter ui={ui} lines={scriptLines} /></div> : null}
           <Angles live={live} />
           <div class="demo-badge" id="demo-badge" hidden={!isDemo}>TEST<DemoScene live={live} /></div>
           <p class="focus-note">집중 모드 · 측정은 계속 기록 중입니다</p>

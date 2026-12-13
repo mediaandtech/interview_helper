@@ -278,7 +278,6 @@ function markMoment() {
 
 const actions = {
   toggleMetrics() { ui.set({ focusMode: !ui.get().focusMode }); resizeSketches(); },
-  togglePrompt() { ui.set({ promptCollapsed: !ui.get().promptCollapsed }); },
   markMoment,
   finish,
   restart() {
@@ -305,7 +304,7 @@ export function enter(appRef) {
   const isDemo = !!(app.sensors.audio?.demo || app.sensors.gaze?.demo);
   ui = createStore({
     phase: 'countdown', countdown: String(UI.countdownSec), recordState: '3초 카운트다운 후 시작', recording: false,
-    focusMode: !!settings.focusMode, promptCollapsed: false, markCount: 0,
+    focusMode: !!settings.focusMode, markCount: 0,
     scriptIndex: 0, scriptStatus: '', scriptError: false,
   });
   live = createStore({

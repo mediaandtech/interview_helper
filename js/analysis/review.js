@@ -165,7 +165,6 @@ function restoreImportedReview(rawText) {
     },
     eyeMethod: rawSet.eyeMethod === 'iris' ? 'iris' : 'blendshape',
     question: String(rawSet.question ?? '').slice(0, 1000),
-    promptNotes: String(rawSet.promptNotes ?? '').slice(0, 500),
     recordAnswer: !!rawSet.recordAnswer,
     focusMode: !!rawSet.focusMode,
     calib: cleanCalib(rawSet.calib),
