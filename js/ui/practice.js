@@ -379,7 +379,9 @@ export function enter(appRef) {
   s.sketches.push(createWebcamSketch(root.querySelector('#cam-canvas'), () => ({
     video: app.sensors.gaze?.video ?? null,
     landmarks: s.landmarks,
-    status: 'idle', neutral: true, hideOverlay: !!ui?.get().focusMode,
+    // 집중 모드는 얼굴 위 점을 숨기고 카메라 화면만 보여 줍니다. 카메라 영상이 없는 테스트·데모 모드는
+    // 점으로 그린 가상 얼굴이 화면의 전부라 숨기면 검은 화면만 남으므로 그대로 보여 줍니다.
+    status: 'idle', neutral: true, hideOverlay: !!ui?.get().focusMode && !!app.sensors.gaze?.video,
     head: s.gazeView?.head, eye: s.gazeView?.eye,
     grid: app.debug ? (s.gazeView?.grid ?? null) : undefined,
     demo: !!app.sensors.gaze?.demo,
