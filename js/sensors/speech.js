@@ -15,9 +15,13 @@ const ERROR_TEXT = {
 };
 
 /**
- * @param {{ onText: (transcript: string) => void, onStatus: (status: { state: 'listening'|'off'|'error', text: string }) => void }} handlers
+ * @param {{
+ *   onText: (transcript: string) => void,
+ *   onStatus: (status: { state: 'listening'|'off'|'error', text: string }) => void,
+ *   getTrack?: () => MediaStreamTrack | undefined,
+ * }} handlers getTrack: 준비 화면에서 고른 마이크의 오디오 트랙. 주면 그 마이크 소리로 인식합니다.
  */
-export function createSpeechListener({ onText, onStatus }) {
+export function createSpeechListener({ onText, onStatus, getTrack }) {
   if (!speechSupported()) {
     onStatus({ state: 'error', text: '이 브라우저는 음성 인식을 지원하지 않습니다 (Chrome·Edge 사용)' });
     return { start() {}, stop() {} };
@@ -58,6 +62,17 @@ export function createSpeechListener({ onText, onStatus }) {
   };
 
   const safeStart = () => {
+    // 고른 마이크의 트랙을 넘기면 그 마이크로 인식합니다(최신 Chrome·Edge: start(audioTrack)).
+    // 이 기능이 없는 브라우저는 넘긴 트랙을 무시하고 기본 마이크로 듣습니다.
+    const track = getTrack?.();
+    if (track?.kind === 'audio' && track.readyState === 'live' && rec.rec) {
+      try {
+        rec.rec.continuous = true;
+        rec.rec.interimResults = true;
+        rec.rec.start(track);
+        return;
+      } catch { /* 이미 듣는 중이거나 트랙을 받지 못하면 아래 기본 방식으로 */ }
+    }
     try { rec.start(true, true); } catch { /* 이미 듣는 중이면 무시 */ }
   };
 

@@ -201,18 +201,26 @@ const actions = {
   newSetup: () => { closeMenu(); app.go('setup'); },
 };
 
+const MAX_SESSIONS = 5;
+
+/** 기록을 보관 목록에 넣고, 최근 5개를 넘으면 가장 오래된 기록과 녹화를 지웁니다. 지운 개수를 돌려줍니다. */
+function keepRecent(session) {
+  app.reviewSessions.push(session);
+  let dropped = 0;
+  while (app.reviewSessions.length > MAX_SESSIONS) { release(app.reviewSessions.shift()); dropped++; }
+  return dropped;
+}
+const DROPPED_TEXT = '기록은 최근 5개까지 보관해 가장 오래된 기록과 녹화를 지웠습니다.';
+
 function resolveSession(payload) {
   app.reviewSessions ??= [];
   if (payload.importedSession) {
     if (app.lastReview?.demo) release(app.lastReview);
     const session = payload.importedSession;
     // 데모 기록은 다시 불러와도 실제 기록 보관·비교 대상에 넣지 않습니다(실시간 데모와 같은 규칙).
-    if (!session.demo) {
-      app.reviewSessions.push(session);
-      while (app.reviewSessions.length > 5) release(app.reviewSessions.shift());
-    }
+    const dropped = session.demo ? 0 : keepRecent(session);
     app.lastReview = session;
-    showToast('저장된 리포트 JSON을 불러왔습니다.');
+    showToast(dropped ? `저장된 리포트 JSON을 불러왔습니다. ${DROPPED_TEXT}` : '저장된 리포트 JSON을 불러왔습니다.', dropped ? 4000 : undefined);
     return session;
   }
   if (payload.samples) {
@@ -224,10 +232,7 @@ function resolveSession(payload) {
     };
     session.url = session.media.blob ? URL.createObjectURL(session.media.blob) : null;
     session.review = buildReview(session.samples, session.settings, payload.durationSec);
-    if (!session.demo) {
-      app.reviewSessions.push(session);
-      while (app.reviewSessions.length > 5) release(app.reviewSessions.shift());
-    }
+    if (!session.demo && keepRecent(session)) showToast(DROPPED_TEXT, 4000);
     app.lastReview = session;
     return session;
   }

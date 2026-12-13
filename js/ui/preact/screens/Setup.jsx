@@ -142,8 +142,11 @@ export function SetupScreen({ store, live, actions, vm: getVm }) {
             <details class="prompt-details script-details" id="script-details" open={scriptInitiallyOpen || undefined}>
               <summary>원고 자막 (선택){scriptLines ? <span class="script-count"> · {scriptLines}줄</span> : null}</summary>
               <div class="script-tools">
-                <span class="hint">연습 중 카메라 위쪽에 한 줄씩 띄웁니다.</span>
-                <Button id="script-file-open" variant="ghost" size="sm" icon="upload" onClick={() => scriptFileRef.current?.click()}>txt 불러오기</Button>
+                <span class="hint">연습 중 카메라 위쪽에 한 줄씩 띄웁니다. 이 브라우저에만 저장됩니다.</span>
+                <div class="script-tool-buttons">
+                  <Button id="script-file-open" variant="ghost" size="sm" icon="upload" onClick={() => scriptFileRef.current?.click()}>txt 불러오기</Button>
+                  <Button id="script-clear" variant="ghost" size="sm" disabled={!f.script} onClick={() => { if (scriptRef.current) scriptRef.current.value = ''; actions.setForm({ script: '' }); }}>원고 지우기</Button>
+                </div>
                 <input type="file" id="script-file" accept=".txt,text/plain" hidden ref={scriptFileRef}
                   onChange={(e) => { const file = e.currentTarget.files?.[0]; e.currentTarget.value = ''; loadScriptFile(file); }} />
               </div>
@@ -200,7 +203,7 @@ export function SetupScreen({ store, live, actions, vm: getVm }) {
               <div class="calib-steps">
                 <Checklist items={[
                   { key: 'face', title: `카메라 렌즈를 정면으로 바라보세요 (${CALIB.faceSec}초)`, ...st.steps.face },
-                  { key: 'voice', title: `평소 목소리로 문장을 읽어 주세요 (${CALIB.readSec}초)`, extra: <p class="quote">“안녕하세요, 지금부터 발표를 시작하겠습니다.”</p>, ...st.steps.voice },
+                  { key: 'voice', title: `평소 목소리로 문장을 읽어 주세요 (${CALIB.readSec}초)`, extra: <p class="quote">“안녕하세요, 오늘 면접에 지원한 지원자입니다. 잘 부탁드립니다.”</p>, ...st.steps.voice },
                 ]} />
                 <CalibProgress live={live} />
               </div>
@@ -309,6 +312,7 @@ export function SetupScreen({ store, live, actions, vm: getVm }) {
           <li><b>브라우저 로컬 처리:</b> 영상·음성·메모는 외부 서버로 전송되지 않습니다.</li>
           <li><b>예외 · 원고 자막의 "목소리로 원고 넘기기":</b> 이 기능을 켜고 원고를 넣은 경우에만, 연습 중 음성이 브라우저 음성 인식(Chrome은 Google, Edge는 Microsoft 서버)으로 전송되어 글자로 바뀝니다. 끄면 외부 전송 없이 ←/→ 키로 넘깁니다.</li>
           <li><b>임시 메모리 보관:</b> 실제 기록은 현재 탭 메모리에 최근 5개까지 유지되며, 새로고침하거나 탭을 닫으면 사라집니다.</li>
+          <li><b>원고 자막:</b> 다시 붙여 넣지 않도록 이 브라우저에만 저장하며, ‘원고 지우기’로 지울 수 있습니다.</li>
           <li><b>비평가 셀프 모니터:</b> 속도·음량·시선은 스스로 돌아보기 위한 참고 수치이며 점수나 합격을 평가하지 않습니다.</li>
         </ul>
       </Dialog>

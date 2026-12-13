@@ -11,12 +11,25 @@ test('splitScript: 빈 줄을 버리고 문장 끝에서 나누며 짧은 조각
   const lines = splitScript(SCRIPT_TEXT);
   assert.deepEqual(lines, [
     '안녕하세요, 지원자 홍길동입니다.',
-    '저는 3년 동안 고객 데이터를 분석하며 서비스 개선 업무를 해 왔습니다.',
+    '저는 3년 동안 고객 데이터를',          // 긴 문장은 약 36자 안쪽으로 나눔
+    '분석하며 서비스 개선 업무를 해 왔습니다.',
     '이 회사에 지원한 이유는 두 가지입니다.',
     '첫째, 데이터로 사람을 돕는 일을 하고 싶기 때문입니다.',
   ]);
   assert.deepEqual(splitScript('﻿  \r\n\r\n'), []);
   assert.deepEqual(splitScript('네. 좋습니다.'), ['네. 좋습니다.']);
+});
+
+test('splitScript: 긴 문장은 쉼표·띄어쓰기 자리에서 나누고, 띄어쓰기 없는 긴 글은 글자 수로 자른다', () => {
+  const long = '저는 지난 삼 년 동안 고객 데이터를 분석하며 결제 단계의 이탈 원인을 찾고, 디자인팀과 함께 단계를 줄이는 실험을 반복해 전환율을 끌어올렸습니다.';
+  const lines = splitScript(long);
+  assert.ok(lines.length >= 3);
+  assert.ok(lines.every((l) => l.length <= 40), JSON.stringify(lines));
+  assert.equal(lines.join(' '), long);
+  assert.ok(lines.some((l) => l.endsWith('찾고,')));
+  const noSpace = '가'.repeat(80);
+  assert.ok(splitScript(noSpace).every((l) => l.length <= 36));
+  assert.equal(splitScript(noSpace).join(''), noSpace);
 });
 
 test('normalizeText: 띄어쓰기·문장부호 제거', () => {
@@ -52,14 +65,14 @@ test('follower: 들은 말을 따라 줄이 넘어가고, 앞으로만 간다', 
   assert.equal(f.index, 1);
   // 인식이 숫자를 한글로 바꾸거나 조금 틀려도 따라온다
   f.hear('저는 삼 년 동안 고객 데이터를 분석하며 서비스 개선 업무를 해 왔습니다');
-  assert.equal(f.index, 2);
+  assert.equal(f.index, 3);
   // 이미 읽은 앞부분을 다시 말해도 뒤로 가지 않는다
   f.hear('안녕하세요 지원자 홍길동입니다');
-  assert.equal(f.index, 2);
-  f.hear('이 회사에 지원한 이유는 두 가지입니다');
   assert.equal(f.index, 3);
-  f.hear('첫째 데이터로 사람을 돕는 일을 하고 싶기 때문입니다');
+  f.hear('이 회사에 지원한 이유는 두 가지입니다');
   assert.equal(f.index, 4);
+  f.hear('첫째 데이터로 사람을 돕는 일을 하고 싶기 때문입니다');
+  assert.equal(f.index, 5);
   assert.equal(f.done, true);
 });
 

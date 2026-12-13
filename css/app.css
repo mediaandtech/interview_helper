@@ -765,6 +765,7 @@ dialog.studio-dialog::backdrop { background: var(--scrim); backdrop-filter: blur
 .script-count { font-weight: 500; color: var(--muted-foreground); }
 .script-tools { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .script-tools .hint { font-size: 12px; }
+.script-tool-buttons { display: flex; gap: 4px; flex-shrink: 0; }
 .script-textarea { min-height: 110px !important; font-size: 13px; padding: 8px 10px !important; line-height: 1.55; }
 
 /* ── ② 실시간 모니터링 & 정밀 보정 (v6 어두운 딥 포레스트 무대) ── */
@@ -850,7 +851,7 @@ dialog.studio-dialog::backdrop { background: var(--scrim); backdrop-filter: blur
   left: 50%;
   transform: translateX(-50%);
   z-index: 3;
-  width: min(760px, calc(100% - 48px));
+  width: min(640px, calc(100% - 48px)); /* 렌즈 근처에서 읽도록 너무 넓지 않게 */
   display: flex;
   flex-direction: column;
   align-items: center;

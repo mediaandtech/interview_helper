@@ -2,6 +2,48 @@
 // 인식 결과가 조금 틀려도 따라오도록 띄어쓰기·문장부호를 빼고 '비슷한 부분'을 찾습니다.
 import { SCRIPT } from '../config.js';
 
+/**
+ * 긴 문장을 화면에 보기 좋은 길이로 나눕니다.
+ * 쉼표 같은 쉬는 자리에서 먼저 나누고, 그래도 길면 띄어쓰기 자리에서 비슷한 길이로 나눕니다.
+ */
+export function wrapLongLine(line, max = SCRIPT.maxLineChars) {
+  if (line.length <= max) return [line];
+  // 1) 쉬는 자리(쉼표 등) 기준 조각을 max 안에서 이어 붙임
+  const clauses = line.split(/(?<=[,，、;；:：])\s+/);
+  const merged = [];
+  for (const c of clauses) {
+    const last = merged.at(-1);
+    if (last != null && last.length + 1 + c.length <= max) merged[merged.length - 1] = `${last} ${c}`;
+    else merged.push(c);
+  }
+  // 2) 아직 긴 조각은 단어 단위로 비슷한 길이가 되게 나눔
+  const out = [];
+  for (const piece of merged) {
+    if (piece.length <= max) { out.push(piece); continue; }
+    const words = piece.split(/\s+/);
+    const parts = Math.ceil(piece.length / max);
+    const target = piece.length / parts;
+    let buf = '', made = 0;
+    for (const w of words) {
+      const next = buf ? `${buf} ${w}` : w;
+      // 목표 길이를 넘기면 끊되, 마지막 조각은 남은 말을 모두 받습니다.
+      if (buf && next.length > target && made < parts - 1) { out.push(buf); made++; buf = w; }
+      else buf = next;
+    }
+    if (buf) out.push(buf);
+  }
+  // 띄어쓰기 없이 아주 긴 조각은 글자 수로 자릅니다.
+  for (let i = 0; i < out.length; i++) {
+    if (out[i].length > max * 1.5 && !/\s/.test(out[i])) out.splice(i, 1, ...out[i].match(new RegExp(`.{1,${max}}`, 'gu')));
+  }
+  // 3) 너무 짧게 남은 끝 조각은 앞 조각에 붙임
+  if (out.length > 1 && out.at(-1).length < SCRIPT.minLineChars) {
+    const tail = out.pop();
+    out[out.length - 1] += ` ${tail}`;
+  }
+  return out;
+}
+
 /** 원고 텍스트 → 화면에 한 번에 보여 줄 줄 목록 */
 export function splitScript(text) {
   const src = String(text ?? '').replace(/^﻿/, '').replace(/\r\n?/g, '\n').slice(0, SCRIPT.maxChars);
@@ -21,7 +63,7 @@ export function splitScript(text) {
       else lines.push(buf);
     }
   }
-  return lines;
+  return lines.flatMap((l) => wrapLongLine(l));
 }
 
 const DIGIT_KO = '영일이삼사오육칠팔구';

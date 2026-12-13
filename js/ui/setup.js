@@ -11,6 +11,7 @@ import { showPreciseCalibration } from './precise-calibration.js';
 import { parseImportedReview } from '../analysis/review.js';
 import { debugLine } from './app.js';
 import { showToast } from './toast.js';
+import { loadSavedScript, saveScript } from '../util/script-store.js';
 import { confirmDialog } from './preact/components/Dialog.jsx';
 import { h } from 'preact';
 import { createStore } from './preact/store.js';
@@ -410,7 +411,10 @@ function clearPrecise() {
 
 /** 뷰가 쓰는 동작 묶음 */
 const actions = {
-  setForm: (patch) => store.set({ form: { ...store.get().form, ...patch } }),
+  setForm: (patch) => {
+    store.set({ form: { ...store.get().form, ...patch } });
+    if ('script' in patch) saveScript(patch.script);
+  },
   goStep: setWizardStep,
   runCalibration, runPrecise, clearPrecise, startMonitoring, startQuickTest, toggleTestMode,
   changeDevice, importJson, setSaveProfile, deleteProfile,
@@ -492,7 +496,7 @@ export function enter(appRef, payload = {}) {
     recentQuestions,
     form: {
       question: s?.question ?? '',
-      script: s?.script ?? '',
+      script: s?.script ?? loadSavedScript(), // 새로고침 뒤에도 이 브라우저에 저장한 원고를 불러옴
       scriptFollow: s?.scriptFollow ?? true, // 기본 켬(원고를 넣었을 때만 동작, 음성이 브라우저 음성 인식 서버로 전송됨)
       durMin: String(Math.max(1, Math.round((s?.durationSec ?? 120) / 60))),
       rateMin: String(s?.rateMin ?? preset.rateMin),

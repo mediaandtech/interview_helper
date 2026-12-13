@@ -31,7 +31,7 @@ const TICK_MS = 1000 / UI.sampleHz;
 const GAZE_MIN_MS = 1000 / 30;
 const WAIT = '측정 대기';
 
-let app, root, raf, s, keyHandler, ui, live, unmount;
+let app, root, raf, s, keyHandler, visibilityHandler, ui, live, unmount;
 let script = null; // 원고 자막: { lines, follower, listener }
 
 /** 원고 자막 줄 이동(목소리 또는 키보드) */
@@ -272,7 +272,7 @@ function markMoment() {
   }
   const at = Math.max(0, t());
   s.liveMarkers.push({ t: at, text: '답변 중 표시한 시점' });
-  ui.set({ markCount: s.liveMarkers.length });
+  ui.set({ markCount: s.liveMarkers.filter((m) => !m.auto).length });
   showToast(`${formatClock(at)} 시점을 표시했습니다.`, 1800);
 }
 
@@ -321,6 +321,8 @@ export function enter(appRef) {
   if (script && voiceFollow) {
     const mine = script;
     mine.listener = createSpeechListener({
+      // 준비 화면에서 고른 마이크(측정·녹음과 같은 마이크)로 인식합니다.
+      getTrack: () => app.sensors.audio?.stream?.getAudioTracks?.()[0],
       onText: (text) => { if (script === mine && mine.follower.hear(text)) setScriptIndex(mine.follower.index); },
       onStatus: ({ state, text }) => { if (script === mine && ui) ui.set({ scriptStatus: state === 'off' ? '' : text, scriptError: state === 'error' }); },
     });
@@ -361,6 +363,18 @@ export function enter(appRef) {
     }
   };
   window.addEventListener('keydown', keyHandler);
+  // 탭이 가려지면 브라우저가 화면 갱신을 멈춰 측정도 멈춥니다(녹화·시간은 계속). 그 구간을 리포트에 남깁니다.
+  visibilityHandler = () => {
+    if (!s || s.phase !== 'live') return;
+    if (document.hidden) { s.hiddenAt = t(); return; }
+    if (s.hiddenAt == null) return;
+    const from = s.hiddenAt, sec = t() - from;
+    s.hiddenAt = null;
+    if (sec < 1) return;
+    s.liveMarkers.push({ t: Math.max(0, from), text: `다른 탭·창에 있어 측정이 멈춘 구간 (${Math.round(sec)}초)`, auto: true });
+    showToast(`다른 탭에 있던 ${Math.round(sec)}초 동안 측정이 멈췄습니다. 리포트 메모에 표시해 둡니다.`, 3200);
+  };
+  document.addEventListener('visibilitychange', visibilityHandler);
 
   s.sketches.push(createWebcamSketch(root.querySelector('#cam-canvas'), () => ({
     video: app.sensors.gaze?.video ?? null,
@@ -382,6 +396,7 @@ export function enter(appRef) {
 export function leave() {
   cancelAnimationFrame(raf);
   window.removeEventListener('keydown', keyHandler);
+  document.removeEventListener('visibilitychange', visibilityHandler);
   stopScript(); script = null;
   s?.recording?.stop();
   s?.sketches.forEach((sk) => sk.remove());

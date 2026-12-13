@@ -93,13 +93,14 @@ export const SCRIPT = {
   maxChars: 20000,      // 원고 최대 길이
   maxFileBytes: 1024 * 1024, // 불러올 txt 파일 최대 크기
   minLineChars: 8,      // 이보다 짧은 문장 조각은 앞 문장에 붙임
+  maxLineChars: 36,     // 한 줄이 이보다 길면 쉼표·띄어쓰기 자리에서 나눔(눈이 좌우로 크게 움직이지 않도록)
   lang: 'ko-KR',        // 음성 인식 언어
   matchChars: 12,       // 최근에 들은 말 중 비교에 쓰는 글자 수
   minMatchChars: 6,     // 이만큼은 들어야 위치를 옮김(짧고 흔한 말에 앞질러 넘어가지 않도록)
   maxErrorRatio: 0.35,  // 비교 글자 중 이 비율까지 틀려도 같은 부분으로 봄
   lookBackChars: 6,     // 현재 위치보다 조금 앞부터 찾음(같은 말 반복 대비)
   lookAheadChars: 90,   // 한 번에 이보다 멀리 건너뛰지 않음
-  lineEndSlack: 2,      // 줄 끝에서 이 글자 수 안으로 오면 다음 줄 표시
+  lineEndSlack: 3,      // 줄 끝에서 이 글자 수 안으로 오면 다음 줄 표시(마지막 낱말을 읽는 중이면 넘김)
 };
 
 /** 보정 단계 */

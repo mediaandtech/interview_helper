@@ -5,7 +5,7 @@ import { CALIB } from '../config.js';
 
 /** 시나리오(반복). sec 동안 해당 상태를 보여 줍니다. */
 export const DEMO_SCENES = [
-  { name: 'normal',    sec: 8, label: '정상 발표' },
+  { name: 'normal',    sec: 8, label: '정상 답변' },
   { name: 'lookDown',  sec: 6, label: '원고 보기(고개 숙임)', pitch: -22 },
   { name: 'quiet',     sec: 7, label: '목소리 작아짐', level: -11 },
   { name: 'fast',      sec: 12, label: '말이 빨라짐', rate: 6.8 },
