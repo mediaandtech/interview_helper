@@ -6,16 +6,17 @@ import { ICON_SIZES } from '../../js/ui/icons.js';
 
 test('Shell marks the current page, keeps the action slot, and locks navigation while monitoring', () => {
   const { rerender, container } = render(<Shell current="report" hasReview onNavigate={() => {}} />);
-  expect(screen.getByRole('button', { name: '기록 돌아보기' }).getAttribute('aria-current')).toBe('step');
+  // 리포트를 보는 중에는 기록 목록 버튼이 켜짐으로 표시됩니다.
+  expect(screen.getByRole('button', { name: '연습 기록' }).getAttribute('aria-current')).toBe('step');
   expect(container.querySelector('#topbar-right')).toBeTruthy();
   expect(container.querySelector('.workspace-breadcrumb b').textContent).toBe('기록 돌아보기');
   rerender(<Shell current="practice" hasReview onNavigate={() => {}} />);
   for (const b of screen.getAllByRole('button')) expect(b.disabled).toBe(true);
 });
 
-test('Shell disables the report shortcut until a review exists', () => {
-  render(<Shell current="setup" hasReview={false} onNavigate={() => {}} />);
-  expect(screen.getByRole('button', { name: '기록 돌아보기' }).disabled).toBe(true);
+test('Shell keeps the records list reachable even before any review exists', () => {
+  render(<Shell current="setup" onNavigate={() => {}} />);
+  expect(screen.getByRole('button', { name: '연습 기록' }).disabled).toBe(false);
   expect(screen.getByRole('button', { name: '시선 점검' }).disabled).toBe(false);
 });
 
@@ -37,8 +38,10 @@ test('navigate follows the rail rules', () => {
   expect(app.go).toHaveBeenCalledWith('gazetest');
   navigate(app, 'report');
   expect(app.go).toHaveBeenCalledTimes(1); // 리포트가 없으면 이동하지 않음
+  navigate(app, 'records');
+  expect(app.go).toHaveBeenLastCalledWith('records'); // 기록 목록은 언제든 열 수 있음
   navigate({ ...app, current: 'practice' }, 'setup');
-  expect(app.go).toHaveBeenCalledTimes(1); // 모니터링 중에는 레일 이동 없음
+  expect(app.go).toHaveBeenCalledTimes(2); // 모니터링 중에는 레일 이동 없음
 });
 
 test('Icon uses the shared size scale and hides from assistive tech', () => {

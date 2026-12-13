@@ -10,15 +10,42 @@ import { confirmDialog } from './preact/components/Dialog.jsx';
 import { createStore } from './preact/store.js';
 import { mountScreen } from './preact/bridges/mount.js';
 import { ReportScreen, ReportActions } from './preact/screens/Report.jsx';
+import { saveSession, deleteSessions, clearSessions } from '../util/session-db.js';
 
 let app, root, chart, current, store, live, unmountMain, unmountActions, printHandlers, menuCloseHandler, keyHandler;
 const n = (v, suffix = '', digits = 0) => (v == null ? '측정 없음' : `${v.toFixed(digits)}${suffix}`);
 const $ = (id) => root?.querySelector(`#${id}`);
 const stopPlayers = () => root?.querySelectorAll('video').forEach((v) => { v.pause(); v.removeAttribute('src'); v.load(); });
 
-function release(session) {
+export function release(session) {
   if (session?.url) URL.revokeObjectURL(session.url);
   if (session) { session.url = null; session.media.blob = null; }
+}
+
+const isStored = (session) => !!session && !session.demo && !!app?.reviewSessions?.includes(session);
+const SAVE_FAILED = '이 브라우저에 기록을 저장하지 못했습니다. 탭을 닫으면 사라지니 필요하면 JSON·녹화를 내려받아 두세요.';
+
+/** 기록을 이 브라우저에 저장합니다. 저장 결과에 따라 한 번만 알립니다. */
+export async function persist(session) {
+  if (!isStored(session)) return;
+  const result = await saveSession(session);
+  if (result === 'no-media') {
+    session.media.message = '저장 공간이 부족해 녹화는 이 브라우저에 저장하지 못했습니다.';
+    showToast('저장 공간이 부족해 녹화는 저장하지 못했습니다. 측정값·메모는 저장했고, 녹화는 이 탭을 닫으면 사라집니다.', 4800);
+  } else if (result === 'failed') showToast(SAVE_FAILED, 4800);
+}
+
+// 메모는 입력할 때마다 바뀌므로 잠깐 모았다가 저장합니다.
+let saveTimer = null, pendingSave = null;
+function persistSoon(session) {
+  pendingSave = session;
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(flushSave, 400);
+}
+function flushSave() {
+  clearTimeout(saveTimer); saveTimer = null;
+  const session = pendingSave; pendingSave = null;
+  if (session) persist(session);
 }
 
 function download(blob, filename) {
@@ -75,6 +102,7 @@ function addMarker(text) {
   current.markers.push({ t: at, text: value });
   current.markers.sort((a, b) => a.t - b.t);
   syncMarkers();
+  persistSoon(current);
   showToast(`${formatClock(at)} 시점에 메모를 추가했습니다.`);
   return true;
 }
@@ -82,11 +110,13 @@ function addMarker(text) {
 function removeMarker(index) {
   current.markers.splice(index, 1);
   syncMarkers();
+  persistSoon(current);
 }
 
 function setReflection(text) {
   current.reflection = text;
-  store.set({ reflection: text, noteState: '현재 탭에 메모를 반영했습니다.' });
+  store.set({ reflection: text, noteState: isStored(current) ? '메모를 이 브라우저에 저장했습니다.' : '현재 탭에 메모를 반영했습니다.' });
+  persistSoon(current);
 }
 
 /** 주목 구간 선택: 시작 시각이 같은 구간이 있어도 누른 항목만 표시하도록 순번으로 기억합니다. */
@@ -137,6 +167,7 @@ async function deleteMedia() {
   if (!ok || !root) return;
   const session = current;
   stopPlayers(); release(session); session.media.message = '사용자가 녹화 파일을 삭제했습니다.';
+  persist(session);
   showToast('녹화 파일을 삭제했습니다.');
   app.go('report');
 }
@@ -154,7 +185,7 @@ async function clearHistory() {
   closeMenu();
   const ok = await confirmDialog({
     title: '보관한 기록과 메모를 모두 삭제할까요?',
-    message: '현재 탭에 보관된 모든 기록, 녹화 파일, 메모가 즉시 삭제되며 되돌릴 수 없습니다.',
+    message: '이 브라우저에 저장된 모든 기록, 녹화 파일, 메모가 즉시 삭제되며 되돌릴 수 없습니다.',
     confirmLabel: '모두 삭제',
     variant: 'destructive',
   });
@@ -163,6 +194,8 @@ async function clearHistory() {
   for (const session of new Set([...app.reviewSessions, current])) release(session);
   app.reviewSessions = []; app.lastReview = null;
   current = null;
+  pendingSave = null; clearTimeout(saveTimer);
+  await clearSessions();
   showToast('보관한 기록과 메모를 모두 삭제했습니다.');
   app.go('setup');
 }
@@ -201,14 +234,20 @@ const actions = {
   newSetup: () => { closeMenu(); app.go('setup'); },
 };
 
-const MAX_SESSIONS = 5;
+export const MAX_SESSIONS = 5;
 
-/** 기록을 보관 목록에 넣고, 최근 5개를 넘으면 가장 오래된 기록과 녹화를 지웁니다. 지운 개수를 돌려줍니다. */
+/** 기록을 보관 목록에 넣고(이 브라우저에도 저장), 최근 5개를 넘으면 가장 오래된 기록과 녹화를 지웁니다. 지운 개수를 돌려줍니다. */
 function keepRecent(session) {
+  session.savedAt ??= Date.now();
   app.reviewSessions.push(session);
-  let dropped = 0;
-  while (app.reviewSessions.length > MAX_SESSIONS) { release(app.reviewSessions.shift()); dropped++; }
-  return dropped;
+  const droppedIds = [];
+  while (app.reviewSessions.length > MAX_SESSIONS) {
+    const old = app.reviewSessions.shift();
+    droppedIds.push(old.id); release(old);
+  }
+  deleteSessions(droppedIds);
+  persist(session);
+  return droppedIds.length;
 }
 const DROPPED_TEXT = '기록은 최근 5개까지 보관해 가장 오래된 기록과 녹화를 지웠습니다.';
 
@@ -281,7 +320,8 @@ export function enter(appRef, payload = {}) {
   const previous = session.demo || !session.settings.question ? [] : app.reviewSessions.filter((x) => x !== session && x.settings.question === session.settings.question);
   store = createStore({
     filter: 'all', selectedMoment: null, tab: 'moments', menuOpen: false, playbackRate: 1,
-    markers: session.markers.slice(), reflection: session.reflection, noteState: '메모는 현재 탭에만 유지됩니다.',
+    markers: session.markers.slice(), reflection: session.reflection,
+    noteState: isStored(session) ? '메모는 이 브라우저에 자동 저장됩니다.' : '메모는 현재 탭에만 유지됩니다.',
     previousId: '',
   });
   live = createStore({ t: 0 });
@@ -310,6 +350,7 @@ export function enter(appRef, payload = {}) {
 }
 
 export function leave() {
+  flushSave();
   stopPlayers(); chart?.remove(); chart = null;
   if (menuCloseHandler) { document.removeEventListener('click', menuCloseHandler); menuCloseHandler = null; }
   if (keyHandler) { window.removeEventListener('keydown', keyHandler); keyHandler = null; }
