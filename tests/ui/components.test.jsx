@@ -149,3 +149,11 @@ test('user text renders as text, never as HTML', () => {
   expect(container.textContent).toContain(evil);
   expect(container.querySelector('.kpi-pill').dataset.empty).toBe('true');
 });
+
+test('formatBytes shows storage use in readable units', async () => {
+  const { formatBytes } = await import('../../js/ui/preact/screens/Records.jsx');
+  expect(formatBytes(0)).toBe('1MB 미만');
+  expect(formatBytes(12.34 * 1024 * 1024)).toBe('약 12.3MB');
+  expect(formatBytes(250 * 1024 * 1024)).toBe('약 250MB');
+  expect(formatBytes(1.5 * 1024 * 1024 * 1024)).toBe('약 1.5GB');
+});

@@ -4,6 +4,23 @@ import { formatClock } from '../../../util/time.js';
 import { Button, IconButton, Icon, EmptyState } from '../components/primitives.jsx';
 
 const pct = (v) => (v == null ? '—' : `${Math.round(v)}%`);
+
+/** 바이트 → 사람이 읽는 크기 */
+export function formatBytes(bytes) {
+  if (!Number.isFinite(bytes) || bytes < 1024 * 1024) return '1MB 미만';
+  const mb = bytes / (1024 * 1024);
+  return `약 ${mb >= 1024 ? `${(mb / 1024).toFixed(1)}GB` : `${mb >= 100 ? Math.round(mb) : mb.toFixed(1)}MB`}`;
+}
+
+function StorageLine({ storage }) {
+  if (!storage) return null;
+  return (
+    <p class="records-storage" data-persisted={String(storage.persisted)}>
+      이 사이트가 쓰는 저장 공간 {formatBytes(storage.usage)} ·{' '}
+      {storage.persisted ? '브라우저가 임의로 지우지 않도록 보호됨' : '저장 공간이 부족하면 브라우저가 오래된 데이터를 지울 수 있음'}
+    </p>
+  );
+}
 const num = (v) => (v == null ? '—' : `${Math.round(v)}`);
 
 export function RecordsActions({ store, actions }) {
@@ -54,7 +71,8 @@ export function RecordsScreen({ store, actions }) {
     <div class="records studio-screen">
       <header class="records-head">
         <h1>연습 기록</h1>
-        <p>최근 {st.max}개까지 이 브라우저에 자동 저장됩니다. 서버로 보내지 않으며, 함께 쓰는 컴퓨터라면 다 본 뒤 지워 주세요.</p>
+        <p>측정값·메모는 최근 {st.limits.maxSessions}개, 녹화는 그중 최근 {st.limits.maxRecordings}개까지 이 브라우저에 자동 저장됩니다. 서버로 보내지 않으며, 함께 쓰는 컴퓨터라면 다 본 뒤 지워 주세요.</p>
+        <StorageLine storage={st.storage} />
       </header>
       {st.sessions.length ? (
         <ul class="records-list" aria-label="저장된 연습 기록">

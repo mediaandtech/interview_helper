@@ -1035,6 +1035,8 @@ dialog.studio-dialog::backdrop { background: var(--scrim); backdrop-filter: blur
 .records-head { display: flex; flex-direction: column; gap: 4px; max-width: 880px; width: 100%; margin: 0 auto; }
 .records-head h1 { font-size: 20px; font-weight: 800; }
 .records-head p { font-size: 13px; color: var(--muted-foreground); }
+.records-head .records-storage { font-size: 12px; }
+.records-storage[data-persisted='true'] { color: var(--accent-foreground); }
 .records-list { list-style: none; margin: 0 auto; padding: 0; display: flex; flex-direction: column; gap: 8px; max-width: 880px; width: 100%; }
 .record-row { display: flex; align-items: center; gap: 8px; }
 .record-open {

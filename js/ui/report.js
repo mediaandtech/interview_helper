@@ -10,7 +10,9 @@ import { confirmDialog } from './preact/components/Dialog.jsx';
 import { createStore } from './preact/store.js';
 import { mountScreen } from './preact/bridges/mount.js';
 import { ReportScreen, ReportActions } from './preact/screens/Report.jsx';
-import { saveSession, deleteSessions, clearSessions } from '../util/session-db.js';
+import { saveSession, deleteSessions, clearSessions, requestPersistence } from '../util/session-db.js';
+import { planRetention } from '../util/retention.js';
+import { STORAGE } from '../config.js';
 
 let app, root, chart, current, store, live, unmountMain, unmountActions, printHandlers, menuCloseHandler, keyHandler;
 const n = (v, suffix = '', digits = 0) => (v == null ? '측정 없음' : `${v.toFixed(digits)}${suffix}`);
@@ -29,6 +31,8 @@ const SAVE_FAILED = '이 브라우저에 기록을 저장하지 못했습니다.
 export async function persist(session) {
   if (!isStored(session)) return;
   const result = await saveSession(session);
+  // 저장이 됐으면 브라우저가 공간이 부족할 때 임의로 지우지 않도록 한 번 요청합니다.
+  if (result === 'ok' || result === 'no-media') requestPersistence();
   if (result === 'no-media') {
     session.media.message = '저장 공간이 부족해 녹화는 이 브라우저에 저장하지 못했습니다.';
     showToast('저장 공간이 부족해 녹화는 저장하지 못했습니다. 측정값·메모는 저장했고, 녹화는 이 탭을 닫으면 사라집니다.', 4800);
@@ -234,22 +238,31 @@ const actions = {
   newSetup: () => { closeMenu(); app.go('setup'); },
 };
 
-export const MAX_SESSIONS = 5;
+const STRIPPED_MESSAGE = `녹화는 최근 ${STORAGE.maxRecordings}개 기록까지만 보관해 이 기록의 녹화는 지웠습니다. 측정값·메모는 그대로입니다.`;
 
-/** 기록을 보관 목록에 넣고(이 브라우저에도 저장), 최근 5개를 넘으면 가장 오래된 기록과 녹화를 지웁니다. 지운 개수를 돌려줍니다. */
+/**
+ * 기록을 보관 목록에 넣고(이 브라우저에도 저장) 보관 규칙에 따라 정리합니다.
+ * 기록은 최근 STORAGE.maxSessions 개, 녹화는 그중 최근 STORAGE.maxRecordings 개까지 남깁니다.
+ * @returns {{ dropped: number, stripped: number }}
+ */
 function keepRecent(session) {
   session.savedAt ??= Date.now();
-  app.reviewSessions.push(session);
-  const droppedIds = [];
-  while (app.reviewSessions.length > MAX_SESSIONS) {
-    const old = app.reviewSessions.shift();
-    droppedIds.push(old.id); release(old);
-  }
-  deleteSessions(droppedIds);
+  const { keep, drop, strip } = planRetention([...app.reviewSessions, session], STORAGE);
+  app.reviewSessions = keep;
+  drop.forEach(release);
+  deleteSessions(drop.map((s) => s.id));
+  for (const old of strip) { release(old); old.media.message = STRIPPED_MESSAGE; persist(old); }
   persist(session);
-  return droppedIds.length;
+  return { dropped: drop.length, stripped: strip.length };
 }
-const DROPPED_TEXT = '기록은 최근 5개까지 보관해 가장 오래된 기록과 녹화를 지웠습니다.';
+
+/** 정리한 내용을 알리는 문장(없으면 빈 문자열) */
+function retentionText({ dropped, stripped }) {
+  const parts = [];
+  if (dropped) parts.push(`기록은 최근 ${STORAGE.maxSessions}개까지 보관해 가장 오래된 기록을 지웠습니다.`);
+  if (stripped) parts.push(`녹화는 최근 ${STORAGE.maxRecordings}개까지만 보관해 오래된 기록의 녹화를 지웠습니다(측정값·메모는 남아 있음).`);
+  return parts.join(' ');
+}
 
 function resolveSession(payload) {
   app.reviewSessions ??= [];
@@ -257,9 +270,9 @@ function resolveSession(payload) {
     if (app.lastReview?.demo) release(app.lastReview);
     const session = payload.importedSession;
     // 데모 기록은 다시 불러와도 실제 기록 보관·비교 대상에 넣지 않습니다(실시간 데모와 같은 규칙).
-    const dropped = session.demo ? 0 : keepRecent(session);
+    const note = session.demo ? '' : retentionText(keepRecent(session));
     app.lastReview = session;
-    showToast(dropped ? `저장된 리포트 JSON을 불러왔습니다. ${DROPPED_TEXT}` : '저장된 리포트 JSON을 불러왔습니다.', dropped ? 4000 : undefined);
+    showToast(note ? `저장된 리포트 JSON을 불러왔습니다. ${note}` : '저장된 리포트 JSON을 불러왔습니다.', note ? 4800 : undefined);
     return session;
   }
   if (payload.samples) {
@@ -271,7 +284,8 @@ function resolveSession(payload) {
     };
     session.url = session.media.blob ? URL.createObjectURL(session.media.blob) : null;
     session.review = buildReview(session.samples, session.settings, payload.durationSec);
-    if (!session.demo && keepRecent(session)) showToast(DROPPED_TEXT, 4000);
+    const note = session.demo ? '' : retentionText(keepRecent(session));
+    if (note) showToast(note, 4800);
     app.lastReview = session;
     return session;
   }

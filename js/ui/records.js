@@ -5,14 +5,20 @@ import { mountScreen } from './preact/bridges/mount.js';
 import { RecordsScreen, RecordsActions } from './preact/screens/Records.jsx';
 import { confirmDialog } from './preact/components/Dialog.jsx';
 import { showToast } from './toast.js';
-import { release, MAX_SESSIONS } from './report.js';
-import { deleteSessions, clearSessions } from '../util/session-db.js';
+import { release } from './report.js';
+import { deleteSessions, clearSessions, requestPersistence, storageStatus } from '../util/session-db.js';
+import { STORAGE } from '../config.js';
 
 let app, store, unmountMain, unmountActions, generation = 0;
 
 /** 최신 기록이 위로 */
 const newestFirst = () => (app.reviewSessions ?? []).slice().reverse();
-const refresh = () => store?.set({ sessions: newestFirst(), loading: false });
+const refresh = () => {
+  store?.set({ sessions: newestFirst(), loading: false });
+  // 사용 공간은 비동기로 읽어 따로 갱신합니다.
+  const target = store;
+  storageStatus().then((storage) => { if (store === target) store.set({ storage }); });
+};
 
 function open(id) {
   const session = app.reviewSessions?.find((x) => x.id === id);
@@ -60,12 +66,17 @@ async function clearAll() {
 export function enter(appRef) {
   const gen = ++generation;
   app = appRef;
-  store = createStore({ sessions: newestFirst(), loading: !!app.sessionsReady, max: MAX_SESSIONS });
+  store = createStore({ sessions: newestFirst(), loading: !!app.sessionsReady, limits: STORAGE, storage: null });
   const actions = { open, remove, clearAll, newPractice: () => app.go('setup') };
   unmountMain = mountScreen(document.getElementById('screen-records'), h(RecordsScreen, { store, actions }));
   unmountActions = mountScreen(document.getElementById('topbar-right'), h(RecordsActions, { store, actions }));
   // 저장된 기록을 아직 불러오는 중이면 끝난 뒤 목록을 다시 그립니다.
-  Promise.resolve(app.sessionsReady).then(() => { if (gen === generation) refresh(); });
+  Promise.resolve(app.sessionsReady).then(async () => {
+    if (gen !== generation) return;
+    // 예전에 저장한 기록이 있으면 보호 요청을 한 번 더 시도합니다(이미 허용됐으면 그대로).
+    if (app.reviewSessions?.length) await requestPersistence();
+    if (gen === generation) refresh();
+  });
 }
 
 export function leave() {

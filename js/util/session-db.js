@@ -1,5 +1,5 @@
 // 연습 기록을 이 브라우저(IndexedDB)에 저장합니다. 서버로 보내지 않습니다.
-// 측정값·메모와 녹화 파일(Blob)을 함께 보관하고, 최근 기록 개수는 report.js(MAX_SESSIONS)가 정합니다.
+// 측정값·메모와 녹화 파일(Blob)을 함께 보관하고, 보관 개수는 config.js(STORAGE)·retention.js 규칙을 따릅니다.
 // IndexedDB 를 쓸 수 없는 환경(사생활 보호 창 등)에서는 조용히 저장을 건너뛰고 탭 메모리로만 동작합니다.
 
 const DB_NAME = 'interview-studio';
@@ -96,6 +96,37 @@ export async function deleteSessions(ids) {
 
 export async function clearSessions() {
   try { await run('readwrite', (store) => store.clear()); } catch { /* 무시 */ }
+}
+
+let persistAsked = false;
+
+/**
+ * 공간이 부족할 때 브라우저가 이 사이트의 저장 기록을 임의로 지우지 않도록 요청합니다(한 번만).
+ * Chrome·Edge 는 묻지 않고 사이트 사용 정도로 허용 여부를 정합니다. 결과: true | false | null(지원 안 함)
+ */
+export async function requestPersistence() {
+  const storage = typeof navigator !== 'undefined' ? navigator.storage : null;
+  if (!storage?.persist) return null;
+  try {
+    if (await storage.persisted?.()) return true;
+    if (persistAsked) return false;
+    persistAsked = true;
+    return await storage.persist();
+  } catch {
+    return null;
+  }
+}
+
+/** 이 사이트가 쓰는 저장 공간과 보호 여부. 지원하지 않으면 null */
+export async function storageStatus() {
+  const storage = typeof navigator !== 'undefined' ? navigator.storage : null;
+  if (!storage?.estimate) return null;
+  try {
+    const [{ usage = 0, quota = 0 }, persisted] = await Promise.all([storage.estimate(), storage.persisted?.() ?? false]);
+    return { usage, quota, persisted: !!persisted };
+  } catch {
+    return null;
+  }
 }
 
 /** 저장된 기록을 오래된 순서로 돌려줍니다. */
