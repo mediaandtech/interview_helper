@@ -5,6 +5,7 @@ import { createSyllableEstimator } from '../js/analysis/syllables.js';
 import { analyzeGaze } from '../js/analysis/gaze-logic.js';
 import { frameFeature, computeBasicCalibration } from '../js/analysis/calibration.js';
 import { calibrateVoice } from '../js/analysis/audio-math.js';
+import { CALIB } from '../js/config.js';
 
 test('demo scenario cycles through every state', () => {
   const names = DEMO_SCENES.map((s) => s.name);
@@ -58,10 +59,10 @@ test('test mode virtual sensors pass basic calibration and switch to practice sc
   const gaze = createTestGaze(() => now);
   assert.equal(audio.testMode, true);
   assert.equal(gaze.testMode, true);
-  // 2단계 기본 보정: 초반 2초(정면+주변 소음) → 이후 4초(발화)
+  // 2단계 기본 보정: 초반 CALIB.faceSec 초(정면+주변 소음) → 이후 CALIB.readSec 초(발화)
   const features = [];
   const noise = [];
-  for (let i = 0; i < 20; i++) {
+  for (let i = 0; i < CALIB.faceSec * 10; i++) {
     now += 100;
     const d = gaze.detect(now);
     const f = frameFeature(d);
@@ -72,7 +73,7 @@ test('test mode virtual sensors pass basic calibration and switch to practice sc
   const basic = computeBasicCalibration(features);
   assert.ok(basic && basic.yaw0 != null && basic.iris0?.L);
   const voiceFrames = [];
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < CALIB.readSec * 10; i++) {
     now += 100;
     const a = audio.read(null);
     voiceFrames.push({ db: a.db, hz: a.hz });

@@ -197,7 +197,7 @@ async function runCalibration() {
     store.set({ calibLabel: '정면 측정 중…' });
     const features = [];
     await sleepFrames(CALIB.faceSec * 1000, (now, f) => {
-      live.set({ progress: f * 0.33 });
+      live.set({ progress: f });
       const d = gaze.detect(now);
       ctl.landmarks = d.landmarks;
       if (audio) { const db = audio.read(null).db; if (db != null) { noise.push(db); live.set({ micDb: db }); } }
@@ -218,17 +218,24 @@ async function runCalibration() {
     setStep('face', 'fail', MSG[gazeErr] ?? MSG.error);
     if (audio) {
       store.set({ calibLabel: '주변 소음 측정 중…' });
-      await sleepFrames(CALIB.faceSec * 1000, (now, f) => { live.set({ progress: f * 0.33 }); noise.push(audio.read(null).db); });
+      await sleepFrames(CALIB.faceSec * 1000, (now, f) => { live.set({ progress: f }); noise.push(audio.read(null).db); });
     }
   }
 
   if (token !== generation) return;
+  // 정면 확인 직후 바로 목소리 확인으로 넘어가지 않도록 잠깐 쉬어 갑니다.
+  if (gaze && audio && CALIB.gapSec > 0) {
+    store.set({ calibLabel: '잠시 후 목소리 확인…' });
+    await sleepFrames(CALIB.gapSec * 1000, (now) => { ctl.landmarks = gaze.detect(now).landmarks; });
+    if (token !== generation) return;
+  }
   if (audio) {
     setStep('voice', 'active', '');
+    live.set({ progress: 0 }); // 목소리 확인은 진행 막대를 처음부터 다시 채웁니다
     store.set({ calibLabel: '문장을 읽어 주세요…' });
     const frames = [];
     await sleepFrames(CALIB.readSec * 1000, (now, f) => {
-      live.set({ progress: 0.33 + f * 0.67 });
+      live.set({ progress: f });
       if (gaze) ctl.landmarks = gaze.detect(now).landmarks;
       const r = audio.read(null);
       live.set({ micDb: r.db });

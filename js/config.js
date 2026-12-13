@@ -90,8 +90,9 @@ export const SYLLABLE = {
 
 /** 보정 단계 */
 export const CALIB = {
-  faceSec: 2,
-  readSec: 4,
+  faceSec: 5,
+  gapSec: 1,   // 정면 확인이 끝나고 목소리 확인을 시작하기 전 쉬는 시간
+  readSec: 6,
 };
 
 /** 화면 */

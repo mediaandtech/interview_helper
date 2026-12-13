@@ -1,6 +1,7 @@
 // 데모 모드: 실제 센서와 같은 모양의 가상 데이터를 만듭니다.
 // 카메라·마이크 없이도 정면/이탈, 작음/큼, 느림/빠름, 단조, 쉬는 중을 모두 보여 줄 수 있습니다.
 import { isSpeaking } from '../analysis/audio-math.js';
+import { CALIB } from '../config.js';
 
 /** 시나리오(반복). sec 동안 해당 상태를 보여 줍니다. */
 export const DEMO_SCENES = [
@@ -115,8 +116,8 @@ export function createDemoGaze(clock = () => performance.now(), originMs = 0) {
 
 /**
  * 테스트 모드용 가상 오디오.
- * - 보정(calibration): 초반 2초(정면·소음 측정 구간)는 조용한 실내 소음(-55 dB),
- *   이후 4초(문장 읽기 구간)는 또렷한 목소리(-25 dB, 180 Hz)를 출력해 calibrateVoice 를 통과합니다.
+ * - 보정(calibration): 초반 CALIB.faceSec 초(정면·소음 측정 구간)는 조용한 실내 소음(-55 dB),
+ *   이후(문장 읽기 구간)는 또렷한 목소리(-25 dB, 180 Hz)를 출력해 calibrateVoice 를 통과합니다.
  * - 연습 시작(reset 호출 후): DEMO_SCENES 시나리오를 재생합니다.
  */
 export function createTestAudio(clock = () => performance.now()) {
@@ -138,7 +139,7 @@ export function createTestAudio(clock = () => performance.now()) {
     read(baseDb) {
       if (practiceOrigin != null) return demoAudio.read(baseDb);
       const elapsedSec = (clock() - calibOrigin) / 1000;
-      if (elapsedSec < 2.05) {
+      if (elapsedSec < CALIB.faceSec + 0.05) {
         return { db: -55 + Math.sin(elapsedSec * 7), speaking: false, hz: null };
       }
       const base = baseDb ?? DEMO_CALIB.baseDb;

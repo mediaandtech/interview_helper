@@ -6,6 +6,7 @@ import { enterRise } from '../motion.js';
 import { Button, IconButton, Icon, Field, Switch, Segmented, DeviceChip } from '../components/primitives.jsx';
 import { MiniGazeMap, Checklist } from '../components/meters.jsx';
 import { Dialog } from '../components/Dialog.jsx';
+import { CALIB } from '../../../config.js';
 
 const DURATIONS = ['1', '2', '3', '5'].map((v) => ({ value: v, label: `${v}분` }));
 
@@ -162,15 +163,15 @@ export function SetupScreen({ store, live, actions, vm: getVm }) {
               <b>카메라 · 마이크 준비 확인</b>
               <p>브라우저 안에서만 측정하며 영상·음성은 외부로 전송되지 않습니다.</p>
               <div class="preview-guide-steps">
-                <span>1. 정면 렌즈 응시 (2초)</span>
-                <span>2. 평소 목소리 읽기 (4초)</span>
+                <span>1. 정면 렌즈 응시 ({CALIB.faceSec}초)</span>
+                <span>2. 평소 목소리 읽기 ({CALIB.readSec}초)</span>
               </div>
             </div>
             <div class="calib-overlay" id="calib-overlay" data-phase={vm.overlayPhase}>
               <div class="calib-steps">
                 <Checklist items={[
-                  { key: 'face', title: '카메라 렌즈를 정면으로 바라보세요 (2초)', ...st.steps.face },
-                  { key: 'voice', title: '평소 목소리로 문장을 읽어 주세요 (4초)', extra: <p class="quote">“안녕하세요, 지금부터 발표를 시작하겠습니다.”</p>, ...st.steps.voice },
+                  { key: 'face', title: `카메라 렌즈를 정면으로 바라보세요 (${CALIB.faceSec}초)`, ...st.steps.face },
+                  { key: 'voice', title: `평소 목소리로 문장을 읽어 주세요 (${CALIB.readSec}초)`, extra: <p class="quote">“안녕하세요, 지금부터 발표를 시작하겠습니다.”</p>, ...st.steps.voice },
                 ]} />
                 <CalibProgress live={live} />
               </div>
