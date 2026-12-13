@@ -87,6 +87,19 @@ function project([u, v, z], yaw, pitch) {
 }
 
 /**
+ * 화면(좌우 반전된 미리보기) 기준 방향. 가상 얼굴은 점 대신 방향 표시판으로 그리므로(webcam-sketch)
+ * landmarks 배열에 붙여 함께 넘깁니다. x·y는 오른쪽·아래가 +.
+ *   head: 고개가 향한 쪽(sin 각도), eye: 눈동자가 움직인 쪽(-1~1)
+ */
+function demoPose(yaw, pitch, eye) {
+  const r = Math.PI / 180;
+  return {
+    head: { x: Math.sin(yaw * r), y: -Math.sin(pitch * r) },
+    eye: { x: (eye.right || 0) - (eye.left || 0), y: (eye.down || 0) - (eye.up || 0) },
+  };
+}
+
+/**
  * 카메라 대신 쓰는 가상 얼굴. initGaze()와 같은 모양 + reset(originMs)
  */
 export function createDemoGaze(clock = () => performance.now(), originMs = 0) {
@@ -107,6 +120,7 @@ export function createDemoGaze(clock = () => performance.now(), originMs = 0) {
       lm[1] = project(NOSE_TIP, yr, pr);
       const shift = [(eye.right - eye.left) * 0.09, (eye.up - eye.down) * 0.05, 0];
       for (const [i, p] of Object.entries(IRIS)) lm[i] = project([p[0] + shift[0], p[1] + shift[1], p[2]], yr, pr);
+      lm.pose = demoPose(yaw, pitch, eye);
       return { t: clock(), fresh: true, ageMs: 0, face: { yaw, pitch, eye }, landmarks: lm, quality: { reason: null, eyes: { L: 'ok', R: 'ok' } } };
     },
     setBase() {},
@@ -195,6 +209,7 @@ export function createTestGaze(clock = () => performance.now()) {
     lm[1] = project(NOSE_TIP, yr, pr);
     const shift = [(blend.right - blend.left) * 0.09, (blend.up - blend.down) * 0.05, 0];
     for (const [i, p] of Object.entries(IRIS)) lm[i] = project([p[0] + shift[0], p[1] + shift[1], p[2]], yr, pr);
+    lm.pose = demoPose(yaw, pitch, blend);
     const frameIndex = Math.floor(now / 33);
     const fresh = frameIndex !== lastFrameIndex;
     lastFrameIndex = frameIndex;

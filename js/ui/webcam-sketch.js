@@ -1,4 +1,5 @@
 // p5 인스턴스: 좌우 반전된 웹캠 영상 + 얼굴 점(옅게) + 고개 화살표(굵게) + 눈 방향(작게)
+// 카메라가 없는 가상 얼굴은 얼굴 모양 대신 방향 표시판(고개 점·시선 원)으로 그립니다.
 // 얼굴 위 그래픽은 최소한으로: 고개 방향 1개, 눈 방향 2개, 점은 1/4만.
 import { STATUS_COLORS, THEME } from '../config.js';
 
@@ -44,6 +45,30 @@ export function createWebcamSketch(parentEl, getState) {
       p.noStroke(); p.fill(col); p.triangle(0, 0, -weight * 3.2, -weight * 2, -weight * 3.2, weight * 2); p.pop();
     }
 
+    // 카메라 없는 가상 얼굴(테스트·데모): 얼굴 모양 대신 고개(민트 점)·시선(노란 원) 방향만 보여 주는 표시판
+    function drawPoseBoard(pose, fit) {
+      const cx = p.width / 2, cy = fit.y + fit.h / 2;
+      const R = Math.min(fit.w, fit.h) * 0.3;
+      const guide = p.color(THEME.stageMuted); guide.setAlpha(90);
+      p.noFill(); p.stroke(guide); p.strokeWeight(1);
+      p.drawingContext.setLineDash([5, 6]); p.circle(cx, cy, R * 2.1); p.drawingContext.setLineDash([]);
+      p.circle(cx, cy, R * 0.7);
+      p.line(cx - 7, cy, cx + 7, cy); p.line(cx, cy - 7, cx, cy + 7);
+
+      const hx = cx + pose.head.x * R * 2.2, hy = cy + pose.head.y * R * 2.2;
+      p.stroke(THEME.live); p.strokeWeight(2.5); p.line(cx, cy, hx, hy);
+      p.noStroke(); p.fill(THEME.live); p.circle(hx, hy, Math.max(12, R * 0.13));
+      const gx = hx + pose.eye.x * R * 0.6, gy = hy + pose.eye.y * R * 0.5;
+      p.noFill(); p.stroke(STATUS_COLORS.warn); p.strokeWeight(2.5); p.circle(gx, gy, Math.max(24, R * 0.26)); // 고개 점보다 크게: 눈이 정면이면 점을 감쌉니다
+
+      p.noStroke(); p.textSize(12); p.textAlign(p.LEFT, p.CENTER);
+      const ly = Math.min(p.height - 40, cy + R * 1.05 + 28), lx = cx - 62;
+      p.fill(THEME.live); p.circle(lx, ly, 9);
+      p.fill(THEME.stageMuted); p.text('고개 방향', lx + 9, ly);
+      p.noFill(); p.stroke(STATUS_COLORS.warn); p.strokeWeight(2); p.circle(lx + 74, ly, 9);
+      p.noStroke(); p.fill(THEME.stageMuted); p.text('시선', lx + 83, ly);
+    }
+
     function drawGrid(cell) {
       const s = 54, x0 = p.width - s - 12, y0 = 36;
       p.noFill(); p.stroke(THEME.border); p.strokeWeight(1);
@@ -77,7 +102,8 @@ export function createWebcamSketch(parentEl, getState) {
 
       const col = STATUS_COLORS[st.status] ?? STATUS_COLORS.idle;
       const lm = st.hideOverlay ? null : st.landmarks;
-      if (lm) {
+      if (lm?.pose && !(v && v.videoWidth)) drawPoseBoard(lm.pose, fit);
+      else if (lm) {
         const X = (pt) => p.width - (fit.x + pt.x * fit.w);
         const Y = (pt) => fit.y + pt.y * fit.h;
         const dot = p.color(col); dot.setAlpha(st.demo ? 150 : 90);
