@@ -9,7 +9,8 @@ export function createRateTracker() {
 
     rate(tSec, speakingSecInWindow) {
       if (speakingSecInWindow < RATE.minSpeakingSecForRate) return null;
-      const span = Math.max(1, Math.min(RATE.windowSec, tSec));
+      // 말을 시작한 뒤부터 셉니다: 시작 전 침묵이 창에 섞여 처음 몇 초가 '느림'으로 나오지 않게.
+      const span = Math.max(1, Math.min(RATE.windowSec, tSec - (est[0] ?? 0)));
       const n = est.filter((t) => t > tSec - span && t <= tSec).length;
       return (n * 60) / span;
     },

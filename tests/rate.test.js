@@ -44,3 +44,9 @@ test('personalRateRange: centres on my reading speed inside the preset band', ()
 test('hangulSyllables counts Hangul only', () => {
   assert.equal(hangulSyllables('안녕하세요, 오늘 면접에 지원한 지원자입니다. 잘 부탁드립니다.'), 26);
 });
+
+test('rate counts from the first syllable, so silence before speaking does not slow it', () => {
+  const r = createRateTracker();
+  for (let t = 5; t < 10; t += 0.2) r.addEstimated(t); // 5초 동안 조용하다가 300음절/분
+  assert.ok(Math.abs(r.rate(10, 5) - 300) < 15, String(r.rate(10, 5)));
+});
