@@ -6,7 +6,7 @@ import { enterRise } from '../motion.js';
 import { Button, IconButton, Icon, Field, Switch, Segmented, DeviceChip } from '../components/primitives.jsx';
 import { MiniGazeMap, Checklist } from '../components/meters.jsx';
 import { Dialog } from '../components/Dialog.jsx';
-import { CALIB, SCRIPT } from '../../../config.js';
+import { CALIB, SCRIPT, STORAGE } from '../../../config.js';
 import { splitScript, decodeTextFile } from '../../../analysis/script-follow.js';
 import { speechSupported } from '../../../sensors/speech.js';
 import { showToast } from '../../toast.js';
@@ -311,7 +311,7 @@ export function SetupScreen({ store, live, actions, vm: getVm }) {
         <ul class="info-list">
           <li><b>브라우저 로컬 처리:</b> 영상·음성·메모는 외부 서버로 전송되지 않습니다.</li>
           <li><b>예외 · 원고 자막의 "목소리로 원고 넘기기":</b> 이 기능을 켜고 원고를 넣은 경우에만, 연습 중 음성이 브라우저 음성 인식(Chrome은 Google, Edge는 Microsoft 서버)으로 전송되어 글자로 바뀝니다. 끄면 외부 전송 없이 ←/→ 키로 넘깁니다.</li>
-          <li><b>이 브라우저에 기록 저장:</b> 실제 연습 기록은 이 브라우저(IndexedDB)에만 저장되어 새로고침해도 남습니다. 측정값·메모는 최근 20개, 녹화는 그중 최근 5개까지 보관합니다. 서버로 보내지 않으며, 왼쪽 ‘기록’ 화면에서 하나씩 또는 모두 지울 수 있습니다.</li>
+          <li><b>이 브라우저에 기록 저장:</b> 실제 연습 기록은 이 브라우저(IndexedDB)에만 저장되어 새로고침해도 남습니다. 측정값·메모는 최근 {STORAGE.maxSessions}개, 녹화는 그중 최근 {STORAGE.maxRecordings}개까지 보관합니다. 서버로 보내지 않으며, 왼쪽 ‘기록’ 화면에서 하나씩 또는 모두 지울 수 있습니다.</li>
           <li><b>원고 자막:</b> 다시 붙여 넣지 않도록 이 브라우저에만 저장하며, ‘원고 지우기’로 지울 수 있습니다.</li>
           <li><b>비평가 셀프 모니터:</b> 속도·음량·시선은 스스로 돌아보기 위한 참고 수치이며 점수나 합격을 평가하지 않습니다.</li>
         </ul>

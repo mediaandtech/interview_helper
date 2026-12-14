@@ -93,7 +93,7 @@ export const SYLLABLE = {
  * 이 브라우저(IndexedDB)에 남기는 연습 기록 수. 측정값·메모는 가벼워 넉넉히 남기고,
  * 용량이 큰 녹화는 최근 기록에만 남깁니다(오래된 기록은 녹화만 지우고 측정값·메모는 유지).
  */
-export const STORAGE = { maxSessions: 20, maxRecordings: 5 };
+export const STORAGE = { maxSessions: 200, maxRecordings: 20 };
 
 export const SCRIPT = {
   maxChars: 20000,      // 원고 최대 길이

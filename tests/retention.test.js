@@ -7,8 +7,8 @@ const make = (n, withMedia = () => true) => Array.from({ length: n }, (_, i) => 
 const ids = (list) => list.map((s) => s.id);
 
 test('default limits keep many records but only a few recordings', () => {
-  assert.equal(STORAGE.maxSessions, 20);
-  assert.equal(STORAGE.maxRecordings, 5);
+  assert.equal(STORAGE.maxSessions, 200);
+  assert.equal(STORAGE.maxRecordings, 20);
 });
 
 test('under both limits nothing is removed', () => {
