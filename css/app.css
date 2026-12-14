@@ -1716,3 +1716,7 @@ body.styleguide-page { height: auto; min-height: 100dvh; overflow-y: auto; backg
 .sg-title { font-size: var(--fs-title); font-weight: 750; letter-spacing: -0.03em; }
 .sg-num { font-size: var(--fs-stat); font-weight: 750; }
 .sg-kpis { justify-content: flex-start; }
+
+/* 준비 확인 뒤 참고 범위 편집 */
+.range-editor { display: flex; flex-direction: column; gap: 10px; }
+.range-panel { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--card); }

@@ -80,6 +80,42 @@ function Stepper({ step, vm, goStep }) {
   );
 }
 
+const RANGE_SOURCE = {
+  preset: '기본값(연구 범위)',
+  voice: '내 목소리 기준',
+  default: '기본값(연구 범위)',
+  custom: '직접 수정함',
+  loaded: '이전 기록에서 불러옴',
+};
+
+/** 속도·음량 참고 범위 편집. 장치 확인 화면과 세부 기준 창에서 같이 씁니다(id 는 prefix 로 구분). */
+function RangeEditor({ f, st, actions, prefix = '' }) {
+  const pair = (key, label, unit, step) => (
+    <Field label={`${label} (${unit})`}>
+      <div class="number-pair">
+        <input class="input num" id={`${prefix}${key}-min`} type="number" step={step} aria-label={`${label} 최소`} value={f[`${key}Min`]}
+          onInput={(e) => actions.setRange({ [`${key}Min`]: e.currentTarget.value })} />
+        <span>–</span>
+        <input class="input num" id={`${prefix}${key}-max`} type="number" step={step} aria-label={`${label} 최대`} value={f[`${key}Max`]}
+          onInput={(e) => actions.setRange({ [`${key}Max`]: e.currentTarget.value })} />
+      </div>
+    </Field>
+  );
+  return (
+    <div class="range-editor">
+      <p class="hint">지금 범위: <b>{RANGE_SOURCE[st.rangeSource]}</b>{st.voiceInfo?.readRate ? ` · 준비 확인 때 읽기 속도 약 ${Math.round(st.voiceInfo.readRate)}음절/분` : ''}</p>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        {pair('rate', '말하기 속도', '음절/분', 10)}
+        {pair('vol', '목소리 크기', 'dB, 내 목소리 대비', 1)}
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <Button id={`${prefix}use-voice-ranges`} variant="outline" size="sm" icon="mic" disabled={!st.voiceInfo?.readRate} onClick={actions.useVoiceRanges}>내 목소리 기준으로</Button>
+        <Button id={`${prefix}use-default-ranges`} variant="ghost" size="sm" icon="refresh" onClick={actions.useDefaultRanges}>기본값으로 설정</Button>
+      </div>
+    </div>
+  );
+}
+
 export function SetupScreen({ store, live, actions, vm: getVm }) {
   const st = useStore(store);
   const vm = getVm();
@@ -250,6 +286,12 @@ export function SetupScreen({ store, live, actions, vm: getVm }) {
               </select>
             </label>
           </div>
+          {st.voiceInfo ? (
+            <section class="range-panel" aria-label="내 목소리로 정한 참고 범위">
+              <h2 class="label">내 목소리로 정한 참고 범위 · 고칠 수 있어요</h2>
+              <RangeEditor f={f} st={st} actions={actions} prefix="s2-" />
+            </section>
+          ) : null}
         </section>
 
         {/* 3단계: 시선 개인화 & 시작 */}
@@ -283,21 +325,11 @@ export function SetupScreen({ store, live, actions, vm: getVm }) {
       <Dialog id="setup-settings-modal" open={st.settingsOpen} onClose={actions.closeSettings} title="측정 기준 세부 설정"
         footer={<Button variant="outline" size="sm" data-close-dialog onClick={actions.closeSettings}>완료</Button>}>
         <div class="flex flex-col gap-3.5">
-          <Field label="말하기 속도 참고 범위 (음절/분)" hint="듣기 좋은 속도 연구(약 300–360 음절/분)를 바탕으로, 준비 확인 때 읽은 내 속도에 맞춰 정해집니다. 평가 기준이 아닙니다.">
-            <div class="number-pair">
-              <input class="input num" id="rate-min" type="number" step="10" aria-label="속도 최소" value={f.rateMin} onInput={(e) => actions.setRange({ rateMin: e.currentTarget.value })} />
-              <span>–</span>
-              <input class="input num" id="rate-max" type="number" step="10" aria-label="속도 최대" value={f.rateMax} onInput={(e) => actions.setRange({ rateMax: e.currentTarget.value })} />
-            </div>
-          </Field>
-          <Field label="목소리 크기 참고 범위 (dB, 준비 확인 때 내 목소리 대비)" hint="0은 준비 확인 때 읽은 평소 목소리입니다. 여럿에게 말하는 발표는 평소보다 크게(+), 마이크가 가까운 화상 면접은 평소 근처가 연구에서 관찰된 수준입니다.">
-            <div class="number-pair">
-              <input class="input num" id="vol-min" type="number" step="1" min="-30" max="30" aria-label="음량 최소" value={f.volMin} onInput={(e) => actions.setRange({ volMin: e.currentTarget.value })} />
-              <span>–</span>
-              <input class="input num" id="vol-max" type="number" step="1" min="-30" max="30" aria-label="음량 최대" value={f.volMax} onInput={(e) => actions.setRange({ volMax: e.currentTarget.value })} />
-            </div>
-          </Field>
-          <div><Button id="reset-ranges" variant="ghost" size="sm" icon="refresh" onClick={actions.resetRanges}>연구·내 읽기 속도 기준으로 되돌리기</Button></div>
+          <div>
+            <span class="label">말하기 속도 · 목소리 크기 참고 범위</span>
+            <p class="hint">듣기 좋은 속도·크기 연구를 바탕으로 한 기본값을, 준비 확인 때 읽은 내 목소리에 맞춰 정합니다. 평가 기준이 아닙니다. 목소리 크기 0은 준비 확인 때 읽은 평소 목소리입니다.</p>
+          </div>
+          <RangeEditor f={f} st={st} actions={actions} />
           <div class="h-px bg-border" />
           <div class="flex flex-col gap-3">
             <div>

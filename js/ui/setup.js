@@ -64,6 +64,9 @@ export function isReady() {
   return ctl.tried && faceOk && voiceOk && !ctl.running;
 }
 
+/** 사용자가 정하거나 고른 범위는 준비 확인이 덮어쓰지 않습니다. */
+const rangeLocked = () => ['custom', 'default', 'loaded'].includes(store.get().rangeSource);
+
 /** 불러올 수 있는 이전 기록 설정(최신순, 데모 제외) */
 function pastSettingsList() {
   return (app.reviewSessions ?? []).filter((x) => !x.demo && x.settings).slice().reverse()
@@ -281,13 +284,12 @@ async function runCalibration() {
       ctl.readRate = v.readRate ?? null;
       ctl.rateScale = v.rateScale ?? null;
       // 읽은 속도를 쟀으면 속도 참고 범위를 유형 범위 안에서 내 속도 쪽으로 맞춥니다(세부 기준에서 고칠 수 있음).
+      store.set({ voiceInfo: { baseDb: v.baseDb, readRate: ctl.readRate } });
+      const locked = rangeLocked();
+      if (!locked) actions.useVoiceRanges();
       const f = store.get().form;
-      const range = ctl.rangeLocked
-        ? { rateMin: f.rateMin, rateMax: f.rateMax } // 직접 정하거나 불러온 범위는 그대로 둡니다
-        : personalRateRange(PRESETS[ctl.presetKey] ?? PRESETS.interview, v.readRate);
-      if (!ctl.rangeLocked) store.set({ form: { ...f, rateMin: String(range.rateMin), rateMax: String(range.rateMax) } });
       setStep('voice', 'done', v.readRate
-        ? `기준 음량 ${ctl.calib.baseDb.toFixed(0)} dB · 읽기 속도 약 ${Math.round(v.readRate)}음절/분 → 속도 참고 범위 ${range.rateMin}–${range.rateMax}${ctl.rangeLocked ? ' (직접 정한 범위 유지)' : ''}`
+        ? `기준 음량 ${ctl.calib.baseDb.toFixed(0)} dB · 읽기 속도 약 ${Math.round(v.readRate)}음절/분 → 속도 참고 범위 ${f.rateMin}–${f.rateMax}${locked ? ' (정해 둔 범위 유지)' : ''}`
         : `기준 음량 ${ctl.calib.baseDb.toFixed(0)} dB`);
     } else {
       ctl.calib.baseDb = null;
@@ -454,13 +456,20 @@ const actions = {
     store.set({ form: { ...store.get().form, ...patch } });
     if ('script' in patch) saveScript(patch.script);
   },
-  /** 세부 기준에서 범위를 직접 고침: 이후 준비 확인이 속도 범위를 덮어쓰지 않습니다. */
-  setRange: (patch) => { ctl.rangeLocked = true; actions.setForm(patch); },
-  resetRanges: () => {
-    ctl.rangeLocked = false;
+  /** 범위를 직접 고침: 이후 준비 확인이 범위를 덮어쓰지 않습니다. */
+  setRange: (patch) => { store.set({ rangeSource: 'custom' }); actions.setForm(patch); },
+  /** 준비 확인 때 잰 내 목소리 기준(속도는 유형 범위 안에서 내 읽기 속도 쪽, 음량은 유형 범위). 읽기 속도가 없으면 기본값과 같음. */
+  useVoiceRanges: () => {
     const p = PRESETS[ctl.presetKey] ?? PRESETS.interview;
     const r = personalRateRange(p, ctl.readRate);
+    store.set({ rangeSource: ctl.readRate ? 'voice' : 'preset' });
     actions.setForm({ rateMin: String(r.rateMin), rateMax: String(r.rateMax), volMin: String(p.volMin), volMax: String(p.volMax) });
+  },
+  /** 연구 기반 기본값(유형 범위 그대로). 고른 뒤에는 준비 확인을 다시 해도 바꾸지 않습니다. */
+  useDefaultRanges: () => {
+    const p = PRESETS[ctl.presetKey] ?? PRESETS.interview;
+    store.set({ rangeSource: 'default' });
+    actions.setForm({ rateMin: String(p.rateMin), rateMax: String(p.rateMax), volMin: String(p.volMin), volMax: String(p.volMax) });
   },
   loadPrevious: (id) => {
     const s = (app.reviewSessions ?? []).find((x) => String(x.id) === String(id))?.settings;
@@ -469,8 +478,7 @@ const actions = {
     ctl.presetKey = PRESETS[s.presetKey] ? s.presetKey : 'interview';
     ctl.readRate = s.readRate ?? null;
     ctl.rateScale = s.rateScale ?? null;
-    ctl.rangeLocked = true;
-    store.set({ formRev: store.get().formRev + 1 }); // 비제어 입력칸(질문)을 새 값으로 다시 그립니다
+    store.set({ formRev: store.get().formRev + 1, rangeSource: 'loaded' }); // 비제어 입력칸(질문)을 새 값으로 다시 그립니다
     actions.setForm(formFromSettings(s, p));
     showToast('이전 기록의 설정을 불러왔습니다. 준비 확인을 다시 해도 속도·음량 범위는 그대로 둡니다.', 3200);
   },
@@ -538,7 +546,6 @@ export function enter(appRef, payload = {}) {
     presetKey: s?.presetKey ?? 'interview',
     readRate: s?.readRate ?? null,
     rateScale: s?.rateScale ?? null,
-    rangeLocked: false,
     camDeviceId: s?.camDeviceId ?? '',
     micDeviceId: s?.micDeviceId ?? '',
     calib: EMPTY_CALIB(), basicCalib: null,
@@ -557,6 +564,8 @@ export function enter(appRef, payload = {}) {
     testMode: !!app.testMode,
     recentQuestions,
     formRev: 0,
+    rangeSource: 'preset', // preset(처음 값) · voice(내 목소리 기준) · default(기본값 선택) · custom(직접 수정) · loaded(이전 기록)
+    voiceInfo: null,       // 준비 확인 결과 { baseDb, readRate }
     pastSettings: pastSettingsList(),
     form: {
       ...formFromSettings(s, preset),
