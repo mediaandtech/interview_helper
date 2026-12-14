@@ -37,11 +37,15 @@ const {launchBrowser,artifactPath}=require('./browser-support.cjs');
   if(await q.inputValue()!=='<b>지원 동기') throw Error('caret moved after re-render');
 
   // 1-1) 원고 자막: 내용을 모두 지워도 편집 중인 패널이 접히지 않아야 함
-  await page.locator('#script-details > summary').click();
+  // 처음 방문: 예시 원고가 들어 있고 패널이 펼쳐져 있어야 함
+  if(!await page.locator('#script-details').evaluate(el=>el.open)) throw Error('example script panel not open on first visit');
+  if(!(await page.locator('#script-text').inputValue()).startsWith('안녕하세요')) throw Error('example script missing');
   await page.locator('#script-text').fill('안녕하세요, 지원자입니다.');
   await page.locator('#script-text').fill('');
   if(!await page.locator('#script-details').evaluate(el=>el.open)) throw Error('script panel collapsed while editing');
   if(!await page.locator('#script-text').isVisible()) throw Error('script textarea hidden while editing');
+  // 지운 원고는 새로고침 뒤에도 예시로 되돌아오지 않아야 함
+  if(await page.evaluate(()=>localStorage.getItem('interview-studio.script.v1'))!=='') throw Error('cleared script not remembered');
 
   // 2) 빠른 단계 이동: 마지막 상태로 수렴, 3단계는 준비 전 진입 불가
   for(let i=0;i<6;i++){await page.locator('[data-step-jump="2"]').click();await page.locator('[data-step-jump="1"]').click();}
