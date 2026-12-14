@@ -110,12 +110,13 @@ export function DeviceChip({ id, icon, label, state = 'idle' }) {
   );
 }
 
-export function KpiPill({ label, value, sub = '' }) {
+export function KpiPill({ label, value, sub = '', coverage = '', tier }) {
   return (
-    <div class="kpi-pill" data-empty={value === '측정 없음' ? 'true' : undefined} title={sub || undefined}>
+    <div class="kpi-pill" data-empty={value === '측정 없음' ? 'true' : undefined} data-tier={tier} title={[coverage, sub].filter(Boolean).join(' · ') || undefined}>
       <span class="kpi-label">{label}</span>
       <b class="stat-value">{value}</b>
-      {sub ? <small>{sub}</small> : null}
+      {coverage ? <span class="kpi-coverage">{coverage}</span> : null}
+      {sub ? <small class="kpi-meaning">{sub}</small> : null}
     </div>
   );
 }

@@ -1,12 +1,17 @@
 # 분석 리포트 화면 (`report`) — MASTER 보충 규칙
 
-- **표면**: 펄 화이트 작업 면(`bg-background` / `bg-card`), 녹화 영상 프레임(`.rd-video-frame`)만 어두운 비디오 바탕(`bg-video`).
-- **상단 요약 스트립(`.report-strip`)**: 연습 제목 + 메타(날짜·시간·비평가 안내) | 오른쪽 5개 KPI 알약(`.kpi-pill`, `tabular-nums`, 중립 색).
-- **2단 워크스페이스(`.report-workspace`, `1.35fr : 0.95fr`)**:
-  - **왼쪽 스테이지 열(`.report-stage-col`)**: 녹화 영상 재생기(`.rd-video-frame`, 녹화 없으면 빈 상태) + 시간 흐름 타임라인 패널(`.rd-timeline-panel`: 범례, p5 4줄 그래프, 스크럽 슬라이더, 현재 시점 설명).
+- **표면**: 펄 화이트 작업 면(`bg-background` / `bg-card`), 녹화 영상 프레임(`.rd-video-frame`)만 어두운 비디오 바탕(`bg-video`). 데스크톱에서도 `.report.studio-screen` 내부 스크롤(`overflow-y: auto`)을 허용해 안내와 그래프가 겹치거나 잘리지 않도록 합니다.
+- **권장 흐름**: `이번 기록의 측정 상태 → 핵심 관찰 → 영상·그래프로 확인 → 구간 탐색·내 해석 기록 → 다음 연습에서 확인할 점`.
+- **상단 요약 스트립(`.report-strip`)**:
+  - 연습 제목 + 메타(날짜·시간·기록 전환기)
+  - **이번 기록의 측정 상태 바(`.report-status-bar`)**: 경과/표본 시간, 시선 판정/미측정 시간(주요 사유), 발화·속도·음높이 검출 시간, 녹화 상태.
+  - **2단 KPI 위계(`.report-kpi-groups`)**: 핵심 3지표(정면 범위 안 · 말하기 속도 · 기준 대비 음량)와 변화 폭 2지표(음량 변화 폭 · 음높이 변화). 각 결과 바로 아래 유효 측정 시간·미측정 정보(`.kpi-coverage`)와 쉬운 설명(`.kpi-meaning`)을 표시하며, `<details class="kpi-guide-details">`로 계산 방식과 관찰 질문을 펼쳐 봅니다.
+- **핵심 관찰 요약(`.report-findings`)**: 참고 범위 대비 사실만 제시하며, 시선은 판정 가능 시간 분모와 “실제 상대 응시·눈맞춤 아님”을 명시합니다.
+- **2단 워크스페이스(`.report-workspace`)**:
+  - **왼쪽 스테이지 열(`.report-stage-col`)**: 녹화 영상 재생기(`.rd-video-frame`) 또는 녹화 없음 사유·가능 분석 범위 안내 카드(`.rd-video-empty`) + 타임라인 패널(`.rd-timeline-panel`: 기본 3줄 `시선·속도·크기` / 상세 6줄 `+고개·눈·높낮이` 전환, 단위·눈금·0 기준선·참고 범위 띠, 스크럽 슬라이더, 반음 기준 시점 설명, 그래프 읽는 법 `<details>`).
   - **오른쪽 3탭 인스펙터(`.report-inspector`)**:
-    1. `주목 구간`: 영역별 시선 분포(`.zone-breakdown`) + 클릭 시 해당 시점으로 이동하는 모멘트 칩(`.moment-chip`) + 상세 표(`.intervals`).
-    2. `메모`: 중첩 탭(`현재 위치` 시점 마커 목록 / `전체 메모` 자유 기록).
-    3. `비교 · 기준`: 동일 제목 이전 기록 비교(`.comparison`) + 측정 기준 정보(`.rd-calibration-panel`).
+    1. `구간 탐색`: `참고 범위 밖 / 센서 미측정 / 참고 범위 안 / 내 북마크` 4분류 + 선택 구간 관찰 안내 및 빠른 메모 연결(`.moment-observe-card`).
+    2. `메모`: 시점별 메모(예시 태그) + 전체 회고(선택형 질문 칩) + `다음 연습에서 확인할 점` 전용 입력(`#next-focus`).
+    3. `비교 · 기준`: 이전 연습의 `다음에 확인할 점` 강조 카드(`.compare-goal-card`) + 비교 조건 나란히 표(차이 항목 `조건 다름` 배지) + 유효 측정 시간 포함 지표 비교 표 + 측정 기준 패널.
 - **상단 툴바 오른쪽(`#topbar-right`)**: `같은 조건으로 다시 하기` + 드롭다운 액션 메뉴(`#report-menu`: 다운로드·인쇄/PDF·설정 변경·녹화/기록 삭제).
-- **인쇄 / A4 PDF (`@media print`)**: 흰 종이(`#ffffff`), 잉크(`#142129`), 라이트 차트 이미지(`.print-chart`), 숨겨진 탭의 전체 메모(`.print-note`)·시점 마커·주목 구간을 중복 없이 출력. `npm run test:browser:print`로 검증.
+- **인쇄 / A4 PDF (`@media print`)**: 흰 종이(`#ffffff`), 잉크(`#142129`), 라이트 차트 이미지(`.print-chart`), 숨겨진 탭의 전체 메모(`.print-note`)·다음 연습 확인점(`.print-next-focus`)·시점 마커·구간 탐색을 중복 없이 출력. `npm run test:browser:print`로 검증.

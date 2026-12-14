@@ -170,3 +170,77 @@ test('RecordsScreen filters records by the same title', async () => {
   fireEvent.change(screen.getByLabelText('제목별 보기'), { target: { value: '' } });
   expect(screen.getAllByRole('listitem')).toHaveLength(3);
 });
+
+test('ReportScreen shows coverage beside metrics, neutral gaze copy, missing-recording notice, interval buckets, and compare conditions', async () => {
+  const { ReportScreen } = await import('../../js/ui/preact/screens/Report.jsx');
+  const { createStore } = await import('../../js/ui/preact/store.js');
+  const makeSession = (overrides = {}) => ({
+    id: 'cur', date: '2026-12-14 15:00', demo: false, testMode: false, url: null,
+    media: { blob: null, message: '녹화하지 않은 기록입니다.' },
+    reflection: '', nextFocus: '', markers: [],
+    settings: { presetKey: 'interview', question: '지원 동기', durationSec: 120, rateMin: 300, rateMax: 350, volMin: -4, volMax: 6, gazeLimits: { yawDeg: 15, pitchDeg: 12 }, eyeMethod: 'blendshape', calib: { kind: 'basic' } },
+    review: {
+      durationSec: 120, sampledSec: 120, frontalPct: 90, faceCoverageSec: 10, gazeUnknownSec: 110, gazeReasons: { 'no-face': 110 },
+      avgRate: 330, rateCoverageSec: 80, avgDeltaDb: 2.5, volumeStdDb: 2.1, speakingSec: 90,
+      pitchSt: 2.3, pitchCoverageSec: 75, pitchRefHz: 200,
+      ranges: {
+        rate: { lo: 300, hi: 350, totalSec: 80, inSec: 70, slightAboveSec: 10, farAboveSec: 0, slightBelowSec: 0, farBelowSec: 0 },
+        volume: { lo: -4, hi: 6, totalSec: 90, inSec: 90, slightAboveSec: 0, farAboveSec: 0, slightBelowSec: 0, farBelowSec: 0 },
+      },
+      intervals: [
+        { start: 2, end: 5, dur: 3, label: '정면 참고 범위 밖', kind: 'outOfRange' },
+        { start: 10, end: 15, dur: 5, label: '얼굴 미검출', kind: 'unmeasured' },
+      ],
+      inRangeIntervals: [
+        { start: 20, end: 26, dur: 6, label: '정면 참고 범위 안', kind: 'inRange' },
+      ],
+      gazeTimeline: [],
+    },
+    ...overrides,
+  });
+  const prev = makeSession({
+    id: 'prev', date: '2026-12-13 14:00', nextFocus: '첫 문장 천천히 시작하기',
+    settings: { presetKey: 'interview', question: '지원 동기', durationSec: 90, rateMin: 280, rateMax: 330, volMin: -4, volMax: 6, gazeLimits: { yawDeg: 20, pitchDeg: 12 }, eyeMethod: 'iris', calib: { kind: 'precise' } },
+  });
+  const session = makeSession();
+  const store = createStore({
+    filter: 'all', momentBucket: 'outOfRange', selectedMoment: null, selectedMomentItem: null,
+    chartDetail: false, tab: 'moments', menuOpen: false, playbackRate: 1,
+    markers: [], reflection: '', nextFocus: '', noteState: '', previousId: 'prev',
+  });
+  const live = createStore({ t: 0 });
+  const actions = {
+    seek() {}, onVideoTime() {}, addMarker: () => true, removeMarker() {}, setReflection() {}, setNextFocus() {},
+    selectMoment(m, k) { store.set({ selectedMoment: k, selectedMomentItem: m }); },
+    setChartDetail(v) { store.set({ chartDetail: v }); },
+    setMomentBucket(b) { store.set({ momentBucket: b, selectedMoment: null, selectedMomentItem: null }); },
+    setPlaybackRate() {}, switchSession() {}, importJson() {}, setFilter() {}, setTab(t) { store.set({ tab: t }); },
+    setPrevious(id) { store.set({ previousId: id }); }, pauseOther() {}, setMenu() {},
+    downloadMedia() {}, deleteMedia() {}, downloadNotes() {}, clearHistory() {}, printReport() {}, retry() {}, newSetup() {},
+  };
+  const { container } = render(
+    <ReportScreen session={session} allSessions={[prev, session]} previous={[prev]} store={store} live={live} actions={actions} describe={() => '설명'} />,
+  );
+  const text = container.textContent;
+  // 1. 유효 측정 시간·미측정 정보가 결과 옆에 표시되고 단정적 문구가 없음
+  expect(text).toContain('전체 120초 중 시선 판정 10초 기준 · 미측정 110초');
+  expect(text).toContain('음높이 검출 75초 기준');
+  expect(text).not.toContain('화면(상대) 쪽을 본 시간 기준');
+  expect(text).not.toContain('얼굴이 측정된');
+  expect(text).not.toContain('발화 중 분산 정도');
+  // 2. 녹화 없음 안내가 표시되고 video 태그는 없음
+  expect(container.querySelector('#answer-player')).toBeNull();
+  expect(container.querySelector('.rd-video-empty')?.textContent).toContain('녹화하지 않은 기록입니다.');
+  // 3. 구간 유형 전환(참고 범위 밖 / 센서 미측정 / 참고 범위 안)
+  expect(container.textContent).toContain('정면 참고 범위 밖');
+  fireEvent.click(screen.getByRole('button', { name: /센서 미측정/ }));
+  expect(container.querySelector('.rd-moment-list')?.textContent).toContain('얼굴 미검출');
+  fireEvent.click(screen.getByRole('button', { name: /참고 범위 안/ }));
+  expect(container.querySelector('.rd-moment-list')?.textContent).toContain('정면 참고 범위 안');
+  // 4. 비교 탭에 이전 목표, 조건 다름 배지, 유효 측정 시간 표시
+  fireEvent.click(screen.getByRole('tab', { name: '비교 · 기준' }));
+  const compText = container.querySelector('#comparison-content')?.textContent ?? '';
+  expect(compText).toContain('첫 문장 천천히 시작하기');
+  expect(compText).toContain('조건 다름');
+  expect(compText).toContain('검출 75초');
+});

@@ -55,20 +55,30 @@ export function buildReview(samples, settings, elapsed) {
   const recorded=timedSlices(samples,durationSec);
   const spoken = recorded.filter(s => s.speaking && s.deltaDb != null);
   const rates = recorded.filter(s => s.rate != null);
+  const pitched = recorded.filter(s => s.speaking && s.hz != null && s.hz > 0);
+  const pitchHz = samples.filter(s => s.speaking && s.hz > 0).map(s => s.hz).sort((a, b) => a - b);
+  const allHz = pitchHz.length ? pitchHz : samples.filter(s => s.hz > 0).map(s => s.hz).sort((a, b) => a - b);
+  const pitchRefHz = allHz.length ? allHz[Math.floor(allHz.length / 2)] : null;
   const seconds=xs=>xs.reduce((a,s)=>a+s.weight,0);
   const weighted=(xs,key)=>seconds(xs)?xs.reduce((a,s)=>a+s[key]*s.weight,0)/seconds(xs):null;
   const avgDeltaDb=weighted(spoken,'deltaDb');
   const volumeStdDb=avgDeltaDb==null?null:Math.sqrt(spoken.reduce((a,s)=>a+(s.deltaDb-avgDeltaDb)**2*s.weight,0)/seconds(spoken));
   const [volMin, volMax] = [settings.volMin ?? AUDIO.okRangeDb[0], settings.volMax ?? AUDIO.okRangeDb[1]];
+  const tag = (list, kind) => list.map(x => ({ ...x, kind }));
   const intervals = [
-    ...observedSegments(gaze.slices, s => s.frontal === false ? '정면 참고 범위 밖' : null),
-    ...observedSegments(gaze.slices, s => s.gazeReason ? GAZE_REASON_TEXT[s.gazeReason]??s.gazeReason : s.faceMissing ? '얼굴 검출 안 됨' : null),
-    ...observedSegments(recorded, s => { if (!s.speaking || s.deltaDb == null) return null; const l = rangeLevel(s.deltaDb, volMin, volMax, REVIEW.slightDb); return l === 'in' ? null : `음량 ${levelWord('volume', l)}`; }),
-    ...observedSegments(recorded, s => { if (s.rate == null) return null; const l = rangeLevel(s.rate, settings.rateMin, settings.rateMax, REVIEW.slightRate); return l === 'in' ? null : `속도 ${levelWord('rate', l)}`; }),
+    ...tag(observedSegments(gaze.slices, s => s.frontal === false ? '정면 참고 범위 밖' : null), 'outOfRange'),
+    ...tag(observedSegments(gaze.slices, s => s.gazeReason ? GAZE_REASON_TEXT[s.gazeReason]??s.gazeReason : s.faceMissing ? '얼굴 검출 안 됨' : null), 'unmeasured'),
+    ...tag(observedSegments(recorded, s => { if (!s.speaking || s.deltaDb == null) return null; const l = rangeLevel(s.deltaDb, volMin, volMax, REVIEW.slightDb); return l === 'in' ? null : `음량 ${levelWord('volume', l)}`; }), 'outOfRange'),
+    ...tag(observedSegments(recorded, s => { if (s.rate == null) return null; const l = rangeLevel(s.rate, settings.rateMin, settings.rateMax, REVIEW.slightRate); return l === 'in' ? null : `속도 ${levelWord('rate', l)}`; }), 'outOfRange'),
+  ].filter(x => x.dur + 1e-8 >= 1).sort((a,b) => a.start-b.start);
+  const inRangeIntervals = [
+    ...tag(observedSegments(gaze.slices, s => s.frontal === true ? '정면 참고 범위 안' : null), 'inRange'),
+    ...tag(observedSegments(recorded, s => { if (!s.speaking || s.deltaDb == null) return null; return rangeLevel(s.deltaDb, volMin, volMax, REVIEW.slightDb) === 'in' ? '음량 참고 범위 안' : null; }), 'inRange'),
+    ...tag(observedSegments(recorded, s => { if (s.rate == null) return null; return rangeLevel(s.rate, settings.rateMin, settings.rateMax, REVIEW.slightRate) === 'in' ? '속도 참고 범위 안' : null; }), 'inRange'),
   ].filter(x => x.dur + 1e-8 >= 1).sort((a,b) => a.start-b.start);
   return {
     reviewVersion: REVIEW.reviewVersion,
-    durationSec, intervals,
+    durationSec, intervals, inRangeIntervals,
     frontalPct:gaze.frontalPct,
     gazeTimeline:gaze.slices, gazeUnknownSec:gaze.unknownSec, gazeReasons:gaze.reasons, gazeComparison:gaze.comparison,
     gazeZones:gaze.zones, avgIrisDist:gaze.avgIrisDist,
@@ -78,7 +88,9 @@ export function buildReview(samples, settings, elapsed) {
       rate: { lo: settings.rateMin, hi: settings.rateMax, ...rangeShare(rates, 'rate', settings.rateMin, settings.rateMax, REVIEW.slightRate) },
       volume: { lo: volMin, hi: volMax, ...rangeShare(spoken, 'deltaDb', volMin, volMax, REVIEW.slightDb) },
     },
-    pitchSt: semitoneStd(samples.filter(s=>s.speaking && s.hz).map(s=>s.hz)),
+    pitchSt: semitoneStd(pitchHz),
+    pitchRefHz,
+    pitchCoverageSec: seconds(pitched),
     faceCoverageSec:gaze.validSec,
     rateCoverageSec:seconds(rates),
     sampledSec:seconds(recorded),
@@ -92,6 +104,15 @@ export function intervalCategory(label) {
   if (s.includes('속도')) return 'rate';
   if (s.includes('음량')) return 'volume';
   return 'gaze';
+}
+
+/** 구간 항목 또는 라벨을 유형(outOfRange | unmeasured | inRange)으로 분류합니다. */
+export function intervalKind(itemOrLabel) {
+  if (itemOrLabel && typeof itemOrLabel === 'object' && itemOrLabel.kind) return itemOrLabel.kind;
+  const s = String(itemOrLabel?.label ?? itemOrLabel ?? '');
+  if (s.includes('참고 범위 안')) return 'inRange';
+  if (s === '정면 참고 범위 밖' || s.includes('속도') || s.includes('음량')) return 'outOfRange';
+  return 'unmeasured';
 }
 
 // ── 불러온 JSON 값 정리: 리포트 계산·표시가 읽는 필드만 기대한 형식으로 남깁니다 ──
@@ -220,6 +241,7 @@ function restoreImportedReview(rawText) {
     media: { blob: null, message: 'JSON 파일에서 불러온 기록입니다(녹화 영상 미포함).' },
     url: null,
     reflection: typeof data.reflection === 'string' ? data.reflection.slice(0, 10000) : '',
+    nextFocus: typeof data.nextFocus === 'string' ? data.nextFocus.slice(0, 1000) : '',
     markers,
   };
   return { ok: true, session };

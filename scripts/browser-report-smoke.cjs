@@ -16,16 +16,24 @@ const {launchBrowser,artifactPath}=require('./browser-support.cjs');
   await page.getByRole('tab',{name:'메모'}).click();
   const evil='<img src=x onerror="window.pwned=1">';
   await page.locator('#reflection').fill('메모 유지 확인');
+  await page.locator('#next-focus').fill('다음 연습 확인점 유지');
   await page.locator('#review-time').fill('2');
   await page.locator('#marker-note').fill(evil);
   await page.locator('#marker-note').press('Enter');
-  await page.getByRole('tab',{name:/주목 구간/}).click();
+  await page.getByRole('tab',{name:/구간 탐색/}).click();
   await page.getByRole('tab',{name:'비교 · 기준'}).click();
   await page.getByRole('tab',{name:'메모'}).click();
   if(await page.locator('#reflection').inputValue()!=='메모 유지 확인') throw Error('memo lost when switching tabs');
+  if(await page.locator('#next-focus').inputValue()!=='다음 연습 확인점 유지') throw Error('nextFocus lost when switching tabs');
   if(await page.locator('#markers img').count()) throw Error('marker text rendered as HTML');
   if(!(await page.locator('#markers li').first().textContent()).includes(evil)) throw Error('marker text missing');
   if(await page.evaluate(()=>window.pwned)) throw Error('script executed');
+
+  // 녹화 없음 안내와 그래프 기본/상세 전환 확인
+  if(!(await page.locator('.rd-video-empty').isVisible())) throw Error('missing recording notice not shown');
+  await page.locator('#chart-mode-toggle').click();
+  if(await page.locator('#chart-mode-toggle').getAttribute('aria-pressed')!=='true') throw Error('chart detail toggle failed');
+  await page.locator('#chart-mode-toggle').click();
 
   // 탭 키보드: ← → 로 이동
   await page.getByRole('tab',{name:'메모'}).focus();
@@ -44,7 +52,7 @@ const {launchBrowser,artifactPath}=require('./browser-support.cjs');
   if(visiblePanels!==1) throw Error('after print exactly one tab panel should be visible, got '+visiblePanels);
   await page.locator('#reflection').fill('인쇄 후 입력');
   if(await page.locator('#reflection').inputValue()!=='인쇄 후 입력') throw Error('input broken after print');
-  await page.getByRole('tab',{name:/주목 구간/}).click();
+  await page.getByRole('tab',{name:/구간 탐색/}).click();
   if(await page.locator('#inspector-panel-moments').isHidden()) throw Error('tabs broken after print');
 
   // 구간 필터와 선택
@@ -111,7 +119,7 @@ const {launchBrowser,artifactPath}=require('./browser-support.cjs');
     samples:Array.from({length:30},(_,i)=>({t:i*0.1,frontal:false,dir:'left',speaking:true,deltaDb:0,rate:400}))}));
   await page.locator('#report-import-file').setInputFiles(same);
   await page.waitForFunction(()=>app.lastReview?.settings.question==='동시 구간');
-  await page.getByRole('tab',{name:/주목 구간/}).click();
+  await page.getByRole('tab',{name:/구간 탐색/}).click();
   const sameStart=page.locator('.moment-chip[data-seek="0"]');
   if(await sameStart.count()<2) throw Error('precondition: expected two intervals starting at 0');
   await sameStart.nth(1).click();

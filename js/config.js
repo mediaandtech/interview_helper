@@ -78,7 +78,7 @@ export const PRECISE = {
 /** 목소리 크기 (보정 때 잰 기준 음량 대비 dB) */
 /** 리포트에서 참고 범위 밖을 '조금'과 '많이'로 나누는 거리. 범위 끝에서 이만큼까지는 '조금'.
  *  속도 30음절/분 ≈ 기준 300의 10%, 음량 3 dB ≈ 사람이 크기 차이를 겨우 알아채는 정도. */
-export const REVIEW = { reviewVersion: 2, slightRate: 30, slightDb: 3 };
+export const REVIEW = { reviewVersion: 3, slightRate: 30, slightDb: 3 };
 
 export const AUDIO = {
   okRangeDb: [-6, 8],   // 유형별 음량 범위(volMin·volMax)가 없는 예전 기록에만 씀

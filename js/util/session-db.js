@@ -50,6 +50,7 @@ export function toRecord(session, { withoutMedia = false } = {}) {
     samples: session.samples,
     review: session.review,
     reflection: session.reflection ?? '',
+    nextFocus: session.nextFocus ?? '',
     markers: session.markers ?? [],
     testMode: !!session.testMode,
     imported: !!session.imported,
@@ -69,6 +70,7 @@ export function fromRecord(record, createUrl = (b) => URL.createObjectURL(b)) {
     settings: record.settings ?? {},
     markers: record.markers ?? [],
     reflection: record.reflection ?? '',
+    nextFocus: record.nextFocus ?? '',
     media: { blob, message: record.media?.message ?? '' },
     url: blob ? createUrl(blob) : null,
   };

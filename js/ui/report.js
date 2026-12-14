@@ -67,11 +67,27 @@ export function describeAt(session, t, debug = false) {
   const gaze = session.review.gazeTimeline.find((g) => t >= g.start && t < g.end);
   const observed = gaze && t >= gaze.start && t <= gaze.end;
   const gazeDesc = !observed
-    ? '시선 표본 없음'
-    : `시선 정면 범위 ${gaze.frontal == null ? '불확실' : gaze.frontal ? '안' : '밖'}${gaze.screen ? ` (${gaze.screen.zoneLabel})` : ''} · 고개 ${DIR[gaze.head?.dir] ?? '—'} · 눈 ${DIR[gaze.eye?.dir] ?? '—'}${gaze.gazeReason ? ` · ${GAZE_REASON_TEXT[gaze.gazeReason] ?? gaze.gazeReason}` : ''}${debug ? `${gaze.irisDist != null ? ` · 눈 이동 ${gaze.irisDist.toFixed(2)}` : ''} · 원시 ${DIR[gaze.raw?.dir] ?? '—'} / 안정화 ${DIR[gaze.dir] ?? '—'}` : ''}`;
+    ? '시선 미측정'
+    : gaze.frontal == null
+      ? `시선 판정 불가${gaze.gazeReason ? ` (${GAZE_REASON_TEXT[gaze.gazeReason] ?? gaze.gazeReason})` : ''} · 고개 ${DIR[gaze.head?.dir] ?? '—'} · 눈 ${DIR[gaze.eye?.dir] ?? '—'}`
+      : `시선 정면 범위 ${gaze.frontal ? '안' : '밖'}${gaze.screen ? ` (${gaze.screen.zoneLabel})` : ''} · 고개 ${DIR[gaze.head?.dir] ?? '—'} · 눈 ${DIR[gaze.eye?.dir] ?? '—'}${debug ? `${gaze.irisDist != null ? ` · 눈 이동 ${gaze.irisDist.toFixed(2)}` : ''} · 원시 ${DIR[gaze.raw?.dir] ?? '—'} / 안정화 ${DIR[gaze.dir] ?? '—'}` : ''}`;
+  const refHz = session.review?.pitchRefHz;
+  const pitchDesc = !match || !(sample.hz > 0)
+    ? '측정 없음'
+    : refHz > 0
+      ? (() => {
+        const st = 12 * Math.log2(sample.hz / refHz);
+        return `중앙 대비 ${st >= 0 ? '+' : ''}${st.toFixed(1)}반음 (${Math.round(sample.hz)}Hz)`;
+      })()
+      : `${Math.round(sample.hz)}Hz`;
+  const volDesc = !match
+    ? '측정 없음'
+    : sample.speaking && sample.deltaDb != null
+      ? `${sample.deltaDb >= 0 ? '+' : ''}${sample.deltaDb.toFixed(1)} dB`
+      : '발화 없음';
   const voiceDesc = !match
     ? '음성 표본 없음'
-    : `속도 ${n(sample.rate, ' 음절/분')} · 음량 ${n(sample.speaking ? sample.deltaDb : null, ' dB', 1)} · 음높이 ${n(sample.hz, ' Hz')}`;
+    : `속도 ${n(sample.rate, ' 음절/분')} · 음량 ${volDesc} · 음높이 ${pitchDesc}`;
   return `${gazeDesc} · ${voiceDesc}`;
 }
 
@@ -123,11 +139,29 @@ function setReflection(text) {
   persistSoon(current);
 }
 
-/** 주목 구간 선택: 시작 시각이 같은 구간이 있어도 누른 항목만 표시하도록 순번으로 기억합니다. */
-function selectMoment(moment, index) {
-  store.set({ selectedMoment: index });
+function setNextFocus(text) {
+  current.nextFocus = text;
+  store.set({ nextFocus: text, noteState: isStored(current) ? '다음 연습 확인점을 이 브라우저에 저장했습니다.' : '현재 탭에 반영했습니다.' });
+  persistSoon(current);
+}
+
+/** 구간 선택: 시작 시각이 같은 구간이 있어도 누른 항목만 표시하도록 고유 키로 기억합니다. */
+function selectMoment(moment, key) {
+  store.set({ selectedMoment: key, selectedMomentItem: moment });
   if (Number.isFinite(moment.end)) chart?.setHighlight?.({ start: moment.start, end: moment.end });
+  else chart?.setHighlight?.(null);
   seek(moment.start);
+}
+
+function setChartDetail(detail) {
+  const next = !!detail;
+  store.set({ chartDetail: next });
+  chart?.setDetailMode?.(next);
+}
+
+function setMomentBucket(bucket) {
+  store.set({ momentBucket: bucket, selectedMoment: null, selectedMomentItem: null });
+  chart?.setHighlight?.(null);
 }
 
 function setPlaybackRate(rate) {
@@ -178,10 +212,10 @@ async function deleteMedia() {
 
 function downloadNotes() {
   closeMenu();
-  const { id, date, settings, samples, review, reflection, markers, demo, testMode } = current;
+  const { id, date, settings, samples, review, reflection, nextFocus, markers, demo, testMode } = current;
   // 원고 자막 전문은 내려받는 리포트에 넣지 않습니다(측정·복기에 쓰이지 않음).
   const { script: _script, ...exportSettings } = settings ?? {};
-  download(new Blob([JSON.stringify({ id, date, settings: exportSettings, samples, review, reflection, markers, demo: !!demo, testMode: !!testMode }, null, 2)], { type: 'application/json' }), `review-${id}.json`);
+  download(new Blob([JSON.stringify({ id, date, settings: exportSettings, samples, review, reflection, nextFocus: nextFocus ?? '', markers, demo: !!demo, testMode: !!testMode }, null, 2)], { type: 'application/json' }), `review-${id}.json`);
   showToast('측정값 · 메모 JSON을 저장했습니다.');
 }
 
@@ -227,7 +261,7 @@ async function printReport() {
 }
 
 const actions = {
-  seek, onVideoTime, addMarker, removeMarker, setReflection, selectMoment, setPlaybackRate, switchSession, importJson,
+  seek, onVideoTime, addMarker, removeMarker, setReflection, setNextFocus, selectMoment, setChartDetail, setMomentBucket, setPlaybackRate, switchSession, importJson,
   setFilter: (cat) => store.set({ filter: cat }),
   setTab: (tab) => store.set({ tab }),
   setPrevious: (id) => { $('previous-player')?.pause(); store.set({ previousId: id }); },
@@ -279,7 +313,7 @@ function resolveSession(payload) {
     if (app.lastReview?.demo) release(app.lastReview);
     const session = {
       id: crypto.randomUUID(), date: new Date().toLocaleString('ko-KR'), settings: structuredClone(app.settings),
-      samples: payload.samples, demo: !!payload.demo, testMode: !!payload.testMode, media: payload.media ?? { blob: null, message: '녹화하지 않은 기록입니다.' }, reflection: '',
+      samples: payload.samples, demo: !!payload.demo, testMode: !!payload.testMode, media: payload.media ?? { blob: null, message: '녹화하지 않은 기록입니다.' }, reflection: '', nextFocus: '',
       markers: (payload.markers ?? []).map((m) => ({ t: Number(m.t) || 0, text: String(m.text || '') })),
     };
     session.url = session.media.blob ? URL.createObjectURL(session.media.blob) : null;
@@ -333,8 +367,9 @@ export function enter(appRef, payload = {}) {
   const session = current;
   const previous = session.demo || !session.settings.question ? [] : app.reviewSessions.filter((x) => x !== session && x.settings.question === session.settings.question);
   store = createStore({
-    filter: 'all', selectedMoment: null, tab: 'moments', menuOpen: false, playbackRate: 1,
-    markers: session.markers.slice(), reflection: session.reflection,
+    filter: 'all', momentBucket: 'outOfRange', selectedMoment: null, selectedMomentItem: null,
+    chartDetail: false, tab: 'moments', menuOpen: false, playbackRate: 1,
+    markers: session.markers.slice(), reflection: session.reflection ?? '', nextFocus: session.nextFocus ?? '',
     noteState: isStored(session) ? '메모는 이 브라우저에 자동 저장됩니다.' : '메모는 현재 탭에만 유지됩니다.',
     previousId: '',
   });
@@ -354,7 +389,7 @@ export function enter(appRef, payload = {}) {
   keyHandler = onKeyDown;
   window.addEventListener('keydown', keyHandler);
 
-  chart = createReportChart($('report-chart'), session.samples, session.review, session.settings, seek);
+  chart = createReportChart($('report-chart'), session.samples, session.review, session.settings, seek, { detail: false });
   chart?.setMarkers?.(session.markers);
   ensurePrintChart();
   // 숨겨진 탭 패널은 CSS(@media print)가 인쇄에 포함합니다. 여기서는 차트 이미지만 보장합니다.

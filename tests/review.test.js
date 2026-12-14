@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildReview, rangeShare, rangeLevel, nearestSample, observedSegments, intervalCategory, parseImportedReview } from '../js/analysis/review.js';
+import { buildReview, rangeShare, rangeLevel, nearestSample, observedSegments, intervalCategory, intervalKind, parseImportedReview } from '../js/analysis/review.js';
 import { analyzeGaze } from '../js/analysis/gaze-logic.js';
 import { escapeHtml } from '../js/util/html.js';
 const settings = { rateMin:260, rateMax:320 };
@@ -165,4 +165,32 @@ test('rangeLevel splits outside the range into slight and far', () => {
   assert.equal(rangeLevel(360, 300, 330, 30), 'slightAbove');
   assert.equal(rangeLevel(361, 300, 330, 30), 'farAbove');
   assert.equal(rangeLevel(269, 300, 330, 30), 'farBelow');
+});
+
+test('buildReview computes pitchCoverageSec, pitchRefHz, interval kinds and inRangeIntervals', () => {
+  const samples = [
+    ...Array.from({ length: 15 }, (_, i) => ({ t: i * 0.1, frontal: true, speaking: true, deltaDb: 0, rate: 290, hz: 180 + i * 2 })),
+    ...Array.from({ length: 15 }, (_, i) => ({ t: (15 + i) * 0.1, frontal: null, gazeReason: 'eyes-closed', speaking: false, deltaDb: null, rate: null, hz: null })),
+    ...Array.from({ length: 15 }, (_, i) => ({ t: (30 + i) * 0.1, frontal: false, speaking: true, deltaDb: 12, rate: 380, hz: 220 })),
+  ];
+  const r = buildReview(samples, { rateMin: 260, rateMax: 320, volMin: -4, volMax: 6 }, 4.5);
+  assert.ok(r.pitchCoverageSec > 2.5);
+  assert.ok(r.pitchRefHz >= 190 && r.pitchRefHz <= 220);
+  assert.ok(r.intervals.some((x) => x.kind === 'outOfRange' && x.label === '정면 참고 범위 밖'));
+  assert.ok(r.intervals.some((x) => x.kind === 'unmeasured' && x.label === '눈 감김'));
+  assert.equal(intervalKind({ label: '눈 감김', kind: 'unmeasured' }), 'unmeasured');
+  assert.equal(intervalKind('정면 참고 범위 밖'), 'outOfRange');
+  assert.equal(intervalKind('정면 참고 범위 안'), 'inRange');
+  assert.ok(r.inRangeIntervals.some((x) => x.label === '정면 참고 범위 안' && x.kind === 'inRange'));
+  assert.ok(r.inRangeIntervals.some((x) => x.label === '속도 참고 범위 안' && x.kind === 'inRange'));
+  assert.ok(r.inRangeIntervals.some((x) => x.label === '음량 참고 범위 안' && x.kind === 'inRange'));
+});
+
+test('parseImportedReview restores nextFocus and defaults cleanly when absent', () => {
+  const withFocus = parseImportedReview(JSON.stringify({ settings: {}, samples: [{ t: 0 }], nextFocus: '첫 문장 천천히' }));
+  assert.equal(withFocus.ok, true);
+  assert.equal(withFocus.session.nextFocus, '첫 문장 천천히');
+  const legacy = parseImportedReview(JSON.stringify({ settings: {}, samples: [{ t: 0 }] }));
+  assert.equal(legacy.ok, true);
+  assert.equal(legacy.session.nextFocus, '');
 });

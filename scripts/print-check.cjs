@@ -11,7 +11,8 @@ const {launchBrowser}=require('./browser-support.cjs');
   await page.locator('#marker-note').fill('인쇄될 시점 마커');
   await page.locator('#add-marker').click();
   await page.locator('#reflection').fill('인쇄될 전체 메모');
-  await page.getByRole('tab', { name: /주목 구간/ }).click();   // 메모 패널을 다시 숨김
+  await page.locator('#next-focus').fill('인쇄될 다음 확인점');
+  await page.getByRole('tab', { name: /구간 탐색/ }).click();   // 메모 패널을 다시 숨김
   // beforeprint 없이도 사전 생성된 차트·숨김 탭이 즉시 출력 가능해야 함
   await page.emulateMedia({ media: 'print' });
   const preBeforeprint = await page.evaluate(() => ({
@@ -25,6 +26,7 @@ const {launchBrowser}=require('./browser-support.cjs');
   const r = await page.evaluate(() => {
     const notes = document.querySelectorAll('.print-note');
     const note = notes[0];
+    const nextFocus = document.querySelector('.print-next-focus');
     const markerBtn = document.querySelector('#markers li > .btn:first-child');
     const chartImg = document.querySelector('.print-chart');
     const comp = document.querySelector('#comparison');
@@ -32,6 +34,7 @@ const {launchBrowser}=require('./browser-support.cjs');
     return {
       noteCount: notes.length,
       notePrinted: !!note && note.getBoundingClientRect().height > 0 && note.textContent === '인쇄될 전체 메모',
+      nextFocusPrinted: !!nextFocus && nextFocus.getBoundingClientRect().height > 0 && nextFocus.textContent === '인쇄될 다음 확인점',
       markerPrinted: !!markerBtn && markerBtn.getBoundingClientRect().height > 0 && markerBtn.textContent.includes('인쇄될 시점 마커'),
       chartPrinted: !!chartImg && chartImg.getBoundingClientRect().height > 80,
       emptyCompareHidden: !!comp && getComputedStyle(comp).display === 'none',
@@ -45,6 +48,7 @@ const {launchBrowser}=require('./browser-support.cjs');
   if (!preBeforeprint.noteReady) fails.push('hidden-tab memo not printed without beforeprint');
   if (r.noteCount !== 1) fails.push(`duplicate print notes (${r.noteCount})`);
   if (!r.notePrinted) fails.push('hidden-tab memo not printed');
+  if (!r.nextFocusPrinted) fails.push('hidden-tab nextFocus not printed');
   if (!r.markerPrinted) fails.push('timestamped marker not printed');
   if (!r.chartPrinted) fails.push('print chart missing');
   if (!r.emptyCompareHidden) fails.push('empty comparison box not hidden in print');

@@ -6,7 +6,7 @@ const blob = { size: 10, type: 'video/webm' };
 const session = () => ({
   id: 's1', date: '2026. 12. 14.', savedAt: 5, demo: false, testMode: true,
   settings: { question: '지원 동기', script: '원고 전문', durationSec: 60 },
-  samples: [{ t: 0 }], review: { durationSec: 3 }, reflection: '메모', markers: [{ t: 1, text: '표시' }],
+  samples: [{ t: 0 }], review: { durationSec: 3 }, reflection: '메모', nextFocus: '속도 조절 확인', markers: [{ t: 1, text: '표시' }],
   media: { blob, message: '' }, url: 'blob:x',
 });
 
@@ -18,6 +18,7 @@ test('toRecord keeps measurements, notes and the recording but drops the script 
   assert.equal(r.media.blob, blob);
   assert.deepEqual(r.markers, [{ t: 1, text: '표시' }]);
   assert.equal(r.reflection, '메모');
+  assert.equal(r.nextFocus, '속도 조절 확인');
   assert.equal(r.savedAt, 5);
   assert.equal(r.testMode, true);
 });
@@ -32,6 +33,9 @@ test('fromRecord rebuilds a playable session', () => {
   const s = fromRecord(toRecord(session()), () => 'blob:new');
   assert.equal(s.url, 'blob:new');
   assert.equal(s.demo, false);
+  assert.equal(s.nextFocus, '속도 조절 확인');
+  const legacy = fromRecord({ id: 'old', date: 'd', settings: {}, samples: [], review: {} }, () => 'never');
+  assert.equal(legacy.nextFocus, '');
   const noMedia = fromRecord(toRecord({ ...session(), media: { blob: null, message: '녹화하지 않은 기록입니다.' } }), () => 'never');
   assert.equal(noMedia.url, null);
   assert.equal(noMedia.media.message, '녹화하지 않은 기록입니다.');
