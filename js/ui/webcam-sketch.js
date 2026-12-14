@@ -20,7 +20,10 @@ export function poseOf(st) {
   if (st.landmarks?.pose) return st.landmarks.pose;
   const h = st.head;
   if (!st.landmarks || !Number.isFinite(h?.yaw) || !Number.isFinite(h?.pitch)) return null;
-  const v = VEC[st.eye?.dir] ?? [0, 0];
+  // 연속 눈 방향(임계값 = 1)이 있으면 그것을, 없으면(예전 판정) 방향 이름만으로 옮깁니다.
+  const c = (x) => Math.max(-1.3, Math.min(1.3, x));
+  const vec = st.eye?.vec;
+  const v = vec && Number.isFinite(vec.x) && Number.isFinite(vec.y) ? [c(vec.x), c(vec.y)] : VEC[st.eye?.dir] ?? [0, 0];
   return { head: { x: Math.sin(h.yaw * DEG), y: -Math.sin(h.pitch * DEG) }, eye: { x: v[0] * EYE_SHIFT, y: v[1] * EYE_SHIFT } };
 }
 

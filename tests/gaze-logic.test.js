@@ -11,8 +11,8 @@ const calib = { yaw0: 0, pitch0: 0, eye0 };
 
 test('head angles', () => {
   assert.deepEqual(headAnglesFromMatrix(I), { yaw: 0, pitch: 0 });
-  assert.ok(Math.abs(headAnglesFromMatrix(ry(rad(20))).yaw - 20) < 0.01);
-  assert.ok(Math.abs(headAnglesFromMatrix(rx(rad(10))).pitch - 10) < 0.01);
+  assert.ok(Math.abs(headAnglesFromMatrix(ry(rad(20)), { yaw: false, pitch: false }).yaw - 20) < 0.01);
+  assert.ok(Math.abs(headAnglesFromMatrix(rx(rad(10)), { yaw: false, pitch: false }).pitch - 10) < 0.01);
 });
 
 test('analyzeGaze separates head and eyes', () => {
@@ -29,4 +29,9 @@ test('gazeGrid maps to a 3x3 cell', () => {
   assert.deepEqual(gazeGrid({ yaw: -20, pitch: -15, eye: eye0 }, calib), { col: -1, row: 1 });
   assert.deepEqual(gazeGrid({ yaw: 0, pitch: 0, eye: { ...eye0, up: 0.9 } }, calib), { col: 0, row: -1 });
   assert.equal(gazeGrid(null, calib), null);
+});
+
+test('analyzeGaze reports a continuous eye vector (threshold = 1, screen right/down positive)', () => {
+  const g = analyzeGaze({ yaw: 0, pitch: 0, eye: { ...eye0, up: 0.25, right: 0.5 } }, calib);
+  assert.ok(Math.abs(g.eye.vec.x - 1) < 1e-9 && Math.abs(g.eye.vec.y + 0.5) < 1e-9, JSON.stringify(g.eye.vec));
 });

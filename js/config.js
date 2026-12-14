@@ -28,7 +28,7 @@ export const GAZE = {
   yawDeg: 15,          // 정면 기준 대비 좌우 고개 허용 각도
   pitchDeg: 12,        // 정면 기준 대비 위아래 고개 허용 각도
   eyeThreshold: 0.5,   // 눈 방향 blendshape(기준 대비) 임계값
-  flipYaw: false,      // 시선 테스트에서 좌우가 반대로 나오면 true
+  flipYaw: true,       // 실제 카메라에서 고개를 왼쪽으로 돌리면 '오른쪽'으로 나와 뒤집음(2026-12-14 확인)
   flipPitch: false,    // 시선 테스트에서 위아래가 반대로 나오면 true
   flipIrisX: false,    // 홍채 좌우가 반대로 나오면 true
 

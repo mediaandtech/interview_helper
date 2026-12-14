@@ -31,6 +31,9 @@ function pickMax(scores, min) {
   return { dir, max };
 }
 
+/** 방향별 점수(임계값 = 1) → 화면 기준 연속 눈 방향 { x: + 오른쪽, y: + 아래 }. 표시판이 임계값 전에도 눈을 따라가게 합니다. */
+const eyeVec = (n) => ({ x: (n.right ?? 0) - (n.left ?? 0), y: (n.down ?? 0) - (n.up ?? 0) });
+
 /** blendshape 방식: 쓸 수 있는 눈마다 보정 기준을 빼고 평균 */
 function eyeByBlend(face, calib, usable) {
   if(face.blendAvailable===false) return {dir:'uncertain',outOfRange:false};
@@ -47,7 +50,7 @@ function eyeByBlend(face, calib, usable) {
   }
   const normalized = Object.fromEntries(Object.entries(scores).map(([k,v])=>[k,v/(calib?.blendBounds?.[k] ?? th)]));
   const r=pickMax(normalized,1);
-  return { ...r, dir:calib?.blendWeak?.includes(r.dir) ? 'uncertain' : r.dir, outOfRange:false };
+  return { ...r, dir:calib?.blendWeak?.includes(r.dir) ? 'uncertain' : r.dir, outOfRange:false, vec:eyeVec(normalized) };
 }
 
 /** 홍채 방식(실험): 눈 안 홍채 위치를 개인 경계와 비교 */
@@ -62,7 +65,7 @@ function eyeByIris(face, calib, usable) {
   usable.forEach((s, i) => { const sc = irisScores(face.eyes[s].iris, models[i]); for (const k in scores) scores[k] += sc[k] / usable.length; });
   const { dir, max } = pickMax(scores, 1);
   const weak = calib?.iris?.weak ?? [];
-  return { dir: weak.includes(dir) ? 'uncertain' : dir, max, outOfRange: max > GAZE.outOfRangeScale };
+  return { dir: weak.includes(dir) ? 'uncertain' : dir, max, outOfRange: max > GAZE.outOfRangeScale, vec: eyeVec(scores) };
 }
 
 /**
@@ -94,11 +97,11 @@ export function analyzeGaze(face, calib, opts = {}) {
       const want = opts.method ?? calib?.eyeMethod ?? GAZE.eyeMethod;
       const byIris = want === 'iris' ? eyeByIris(face, calib, usable) : null; // 홍채 기준이 없으면 기본 방식
       const r = want === 'iris' && !byIris ? { dir:'uncertain', outOfRange:false } : byIris ?? eyeByBlend(face, calib, usable);
-      eye = { ok: r.dir === 'front', dir: r.dir, source, method: byIris ? 'iris' : 'blendshape', outOfRange: r.outOfRange };
+      eye = { ok: r.dir === 'front', dir: r.dir, source, method: byIris ? 'iris' : 'blendshape', outOfRange: r.outOfRange, vec: r.vec ?? null };
     }
   } else {
     const r = eyeByBlend(face, calib, null);
-    eye = { ok: r.dir === 'front', dir: r.dir, source: 'avg', method: 'blendshape' };
+    eye = { ok: r.dir === 'front', dir: r.dir, source: 'avg', method: 'blendshape', vec: r.vec ?? null };
   }
 
   const screen = face.eyes ? predictScreenGaze(face, calib) : null;

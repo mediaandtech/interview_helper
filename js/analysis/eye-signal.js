@@ -38,13 +38,17 @@ export function eyeGeometry(lm, side, flipX = GAZE.flipIrisX, aspect = 1) {
   return { width: w, aperture, center: c, iris: irisPos };
 }
 
-/** 눈별 blendshape → { L:{down,up,left,right,blink}, R:{...} } (사용자 기준 방향) */
+/**
+ * 눈별 blendshape → { L:{down,up,left,right,blink}, R:{...} } (사용자 기준 방향)
+ * MediaPipe 이름의 Left/Right 는 이미지 기준이라(…Left = 이미지 왼쪽 = 사용자 오른쪽 눈) 사용자 기준으로 바꿔 담습니다.
+ * 실제 카메라에서 눈만 왼쪽으로 보면 '오른쪽'으로 나오던 문제를 이것으로 바로잡았습니다(2026-12-14).
+ */
 export function perEyeBlendshapes(categories) {
   const m = Object.fromEntries((categories ?? []).map((c) => [c.categoryName, c.score]));
   const g = (k) => m[k] ?? 0;
   return {
-    L: { down: g('eyeLookDownLeft'), up: g('eyeLookUpLeft'), left: g('eyeLookOutLeft'), right: g('eyeLookInLeft'), blink: g('eyeBlinkLeft') },
-    R: { down: g('eyeLookDownRight'), up: g('eyeLookUpRight'), left: g('eyeLookInRight'), right: g('eyeLookOutRight'), blink: g('eyeBlinkRight') },
+    L: { down: g('eyeLookDownRight'), up: g('eyeLookUpRight'), left: g('eyeLookOutRight'), right: g('eyeLookInRight'), blink: g('eyeBlinkRight') },
+    R: { down: g('eyeLookDownLeft'), up: g('eyeLookUpLeft'), left: g('eyeLookInLeft'), right: g('eyeLookOutLeft'), blink: g('eyeBlinkLeft') },
   };
 }
 

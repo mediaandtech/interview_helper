@@ -40,9 +40,10 @@ test('perEyeBlendshapes keeps each eye separate in user directions', () => {
   const cats = [['eyeLookOutLeft', 0.8], ['eyeLookInRight', 0.6], ['eyeBlinkLeft', 0.9], ['eyeLookDownRight', 0.4]]
     .map(([categoryName, score]) => ({ categoryName, score }));
   const e = perEyeBlendshapes(cats);
-  assert.equal(e.L.left, 0.8); assert.equal(e.R.left, 0.6);
-  assert.equal(e.L.blink, 0.9); assert.equal(e.R.blink, 0);
-  assert.equal(e.R.down, 0.4); assert.equal(e.L.down, 0);
+  // MediaPipe …Left = 사용자 오른쪽 눈(R), …Right = 사용자 왼쪽 눈(L)
+  assert.equal(e.R.right, 0.8); assert.equal(e.L.right, 0.6);
+  assert.equal(e.R.blink, 0.9); assert.equal(e.L.blink, 0);
+  assert.equal(e.L.down, 0.4); assert.equal(e.R.down, 0);
 });
 
 const geo = (ap, iris = [0, 0]) => eyeGeometry(eyeLm('L', { ap, iris }), 'L');
