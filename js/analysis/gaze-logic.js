@@ -114,6 +114,15 @@ export function analyzeGaze(face, calib, opts = {}) {
       ?? extractIrisDelta(face, calib, 'R')?.irisDist ?? null) : null);
 
   if (eye.outOfRange) return { frontal:null, reason:'out-of-range', dir:'uncertain', head, eye, conflict:false, screen, irisDist };
+  // 고개가 범위 밖이어도 눈이 반대로 돌아 실제 시선(고개 + 눈)이 정면 범위 안이면 정면입니다.
+  // 예: 턱을 당기고 눈을 치켜떠 카메라를 봄. 고개·눈 모두 '범위 끝 = 1'로 맞춘 화면 기준(오른쪽·아래 +)으로 더합니다.
+  if (!head.ok && eye.vec && eye.dir !== 'closed' && eye.dir !== 'uncertain') {
+    const hx = dy / limits.yawDeg, hy = -dp / limits.pitchDeg;
+    const gx = hx + eye.vec.x, gy = hy + eye.vec.y;
+    if (Math.max(Math.abs(hx), Math.abs(hy)) <= GAZE.headCompMax && Math.max(Math.abs(gx), Math.abs(gy)) < 1) {
+      return { frontal: true, reason: null, dir: 'front', compensated: true, head, eye, conflict: false, screen, irisDist };
+    }
+  }
   const conflict = !head.ok && OPP[headDir] === eye.dir;
   if (!head.ok && !conflict) return { frontal: false, reason: null, dir: headDir, head, eye, conflict, screen, irisDist };
   if (conflict) return { frontal: null, reason: 'conflict', dir: 'mixed', head, eye, conflict, screen, irisDist };

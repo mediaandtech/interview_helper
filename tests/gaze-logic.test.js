@@ -51,3 +51,15 @@ test('before front calibration the lowered up threshold is not used (resting eye
   assert.equal(analyzeGaze({ yaw: 0, pitch: 0, eye: { down: 0, up: 0.13, left: 0, right: 0 } }, null).eye.dir, 'front');
   assert.equal(analyzeGaze({ yaw: 0, pitch: 0, eye: { down: 0, up: 0.13, left: 0, right: 0 } }, { yaw0: 0, pitch0: 0, eye0: { down: 0, up: 0, left: 0, right: 0 } }).eye.dir, 'up');
 });
+
+test('head out of range but eyes turned back to the camera counts as frontal (head + eye)', () => {
+  // 턱을 18° 당기고(범위 12°) 눈을 위로: 고개 +1.5, 눈 위 0.18/0.12 = -1.5 → 합 0
+  const chinDown = analyzeGaze({ yaw: 0, pitch: -18, eye: { ...eye0, up: 0.18 } }, calib);
+  assert.equal(chinDown.frontal, true); assert.equal(chinDown.compensated, true);
+  // 고개만 숙이고 눈은 그대로면 정면 아님
+  assert.equal(analyzeGaze({ yaw: 0, pitch: -18, eye: eye0 }, calib).frontal, false);
+  // 고개를 오른쪽 24°(1.6) + 눈 왼쪽 0.9/0.5(-1.8) → 카메라를 봄
+  assert.equal(analyzeGaze({ yaw: 24, pitch: 0, eye: { ...eye0, left: 0.9 } }, calib).frontal, true);
+  // 허용 각도의 2배를 넘게 돌리면 눈으로 보정해도 예전처럼 충돌(판정 불가)
+  assert.equal(analyzeGaze({ yaw: 40, pitch: 0, eye: { ...eye0, left: 1.4 } }, calib).reason, 'conflict');
+});

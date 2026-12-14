@@ -26,6 +26,7 @@ export const PERSONAL = {
 /** 시선 판정 */
 export const GAZE = {
   yawDeg: 15,          // 정면 기준 대비 좌우 고개 허용 각도
+  headCompMax: 2,      // 고개가 허용 각도의 이 배수 안이면 눈이 반대로 돌아 정면을 볼 때 정면으로 인정(고개+눈 합산)
   pitchDeg: 12,        // 정면 기준 대비 위아래 고개 허용 각도
   eyeThreshold: 0.5,   // 눈 방향 blendshape(기준 대비) 임계값
   eyeThresholdUp: 0.12, // 위 보기 값은 작게 나와(확실히 올려도 +0.15, 정면 흔들림 ±0.07) 따로 낮춤. 정밀 보정이 있으면 개인 경계가 우선
