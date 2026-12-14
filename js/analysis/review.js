@@ -28,6 +28,16 @@ export function observedSegments(samples, classify) {
   return out;
 }
 
+/** 참고 범위 기준 시간 나눔(초): 측정된 시간 중 범위 아래·안·위. */
+export function rangeShare(slices, key, lo, hi) {
+  const out = { totalSec: 0, belowSec: 0, inSec: 0, aboveSec: 0 };
+  for (const s of slices) {
+    out.totalSec += s.weight;
+    if (s[key] < lo) out.belowSec += s.weight; else if (s[key] > hi) out.aboveSec += s.weight; else out.inSec += s.weight;
+  }
+  return out;
+}
+
 export function buildReview(samples, settings, elapsed) {
   const durationSec = Math.max(0, elapsed ?? (samples.at(-1)?.t ?? 0) + (samples.length ? 0.1 : 0));
   const gaze=summarizeGaze(samples,durationSec);
@@ -52,6 +62,10 @@ export function buildReview(samples, settings, elapsed) {
     gazeZones:gaze.zones, avgIrisDist:gaze.avgIrisDist,
     avgRate:weighted(rates,'rate'),
     avgDeltaDb, volumeStdDb,
+    ranges: {
+      rate: { lo: settings.rateMin, hi: settings.rateMax, ...rangeShare(rates, 'rate', settings.rateMin, settings.rateMax) },
+      volume: { lo: volMin, hi: volMax, ...rangeShare(spoken, 'deltaDb', volMin, volMax) },
+    },
     pitchSt: semitoneStd(samples.filter(s=>s.speaking && s.hz).map(s=>s.hz)),
     faceCoverageSec:gaze.validSec,
     rateCoverageSec:seconds(rates),

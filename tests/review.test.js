@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildReview, nearestSample, observedSegments, intervalCategory, parseImportedReview } from '../js/analysis/review.js';
+import { buildReview, rangeShare, nearestSample, observedSegments, intervalCategory, parseImportedReview } from '../js/analysis/review.js';
 import { analyzeGaze } from '../js/analysis/gaze-logic.js';
 import { escapeHtml } from '../js/util/html.js';
 const settings = { rateMin:260, rateMax:320 };
@@ -152,4 +152,9 @@ test('import keeps demo/test flags from the exported file', () => {
   const real = parseImportedReview(JSON.stringify({ settings: {}, samples: [{ t: 0 }] }));
   assert.equal(real.session.demo, false);
   assert.equal(real.session.testMode, false);
+});
+
+test('rangeShare splits measured time below, inside and above the reference range', () => {
+  const sl = [{ rate: 280, weight: 2 }, { rate: 310, weight: 5 }, { rate: 360, weight: 3 }];
+  assert.deepEqual(rangeShare(sl, 'rate', 300, 330), { totalSec: 10, belowSec: 2, inSec: 5, aboveSec: 3 });
 });

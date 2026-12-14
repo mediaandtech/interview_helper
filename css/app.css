@@ -1720,3 +1720,13 @@ body.styleguide-page { height: auto; min-height: 100dvh; overflow-y: auto; backg
 /* 준비 확인 뒤 참고 범위 편집 */
 .range-editor { display: flex; flex-direction: column; gap: 10px; }
 .range-panel { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--card); }
+
+/* 리포트 관찰 요약 */
+.report-findings { padding: 12px 16px; display: flex; flex-direction: column; gap: 8px; }
+.report-findings header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.report-findings h2 { font-size: 15px; font-weight: 700; }
+.report-findings ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.report-findings li { display: grid; grid-template-columns: 88px 1fr; gap: 2px 12px; padding: 6px 10px; border-left: 3px solid var(--border); }
+.report-findings li[data-out='true'] { border-left-color: var(--primary); }
+.report-findings li small { grid-column: 2; color: var(--muted-foreground); font-size: 12px; }
+.finding-seek { color: var(--primary); text-decoration: underline; font-variant-numeric: tabular-nums; }
