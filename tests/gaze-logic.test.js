@@ -46,3 +46,8 @@ test('head angles from the MediaPipe matrix are flipped by default (verified aga
   assert.ok(headAnglesFromMatrix(ry(rad(20))).yaw < -19);
   assert.ok(headAnglesFromMatrix(rx(rad(10))).pitch < -9);
 });
+
+test('before front calibration the lowered up threshold is not used (resting eyeLookUp ~0.12 is not "up")', () => {
+  assert.equal(analyzeGaze({ yaw: 0, pitch: 0, eye: { down: 0, up: 0.13, left: 0, right: 0 } }, null).eye.dir, 'front');
+  assert.equal(analyzeGaze({ yaw: 0, pitch: 0, eye: { down: 0, up: 0.13, left: 0, right: 0 } }, { yaw0: 0, pitch0: 0, eye0: { down: 0, up: 0, left: 0, right: 0 } }).eye.dir, 'up');
+});

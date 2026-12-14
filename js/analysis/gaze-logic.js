@@ -38,7 +38,9 @@ const eyeVec = (n) => ({ x: (n.right ?? 0) - (n.left ?? 0), y: (n.down ?? 0) - (
 function eyeByBlend(face, calib, usable) {
   if(face.blendAvailable===false) return {dir:'uncertain',outOfRange:false};
   const th = calib?.eyeThreshold ?? GAZE.eyeThreshold;
-  const bound = (k) => calib?.blendBounds?.[k] ?? (k === 'up' ? GAZE.eyeThresholdUp : th);
+  // 낮춘 위 기준은 정면 기준값(eye0)이 있을 때만: 보정 전에는 평소 위 값(0.11~0.13)만으로 '위'가 되므로 기본값을 씁니다.
+  const calibrated = !!(calib?.eyes0 || calib?.eye0);
+  const bound = (k) => calib?.blendBounds?.[k] ?? (k === 'up' && calibrated ? GAZE.eyeThresholdUp : th);
   const e0 = calib?.eye0 ?? { down: 0, up: 0, left: 0, right: 0 };
   const scores = {};
   if(usable?.length===2) {
