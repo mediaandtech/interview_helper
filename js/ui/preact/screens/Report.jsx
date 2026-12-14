@@ -83,6 +83,9 @@ function observePromptFor(item) {
   if (!item) return null;
   const kind = intervalKind(item);
   const cat = intervalCategory(item.label);
+  if (kind === 'bookmark') {
+    return `직접 남긴 북마크(${item.label})입니다. 이 시점에 무엇을 확인하려 했는지 영상으로 다시 보고 메모를 더해 보세요.`;
+  }
   if (kind === 'unmeasured') {
     return `센서가 시선을 판단하지 못한 구간(${item.label})입니다. 조명·가림·눈 감김 때문인지 영상으로 확인해 보세요.`;
   }
@@ -312,7 +315,7 @@ function Moments({ review, st, actions }) {
                 <button type="button" key={`${m.t}-${idx}`} class="moment-chip" data-seek={m.t} data-cat="bookmark"
                   data-selected={st.selectedMoment === key ? 'true' : undefined}
                   aria-current={st.selectedMoment === key ? 'true' : undefined}
-                  onClick={() => actions.selectMoment({ start: m.t, label: m.text, kind: 'inRange' }, key)}>
+                  onClick={() => actions.selectMoment({ start: m.t, label: m.text, kind: 'bookmark' }, key)}>
                   <span class="moment-number">{String(idx + 1).padStart(2, '0')}</span>
                   <b>{formatClock(m.t)}</b>
                   <span class="moment-label">{m.text}</span>

@@ -20,7 +20,10 @@ export function poseOf(st) {
   if (st.landmarks?.pose) return st.landmarks.pose;
   const h = st.head;
   if (!st.landmarks || !Number.isFinite(h?.yaw) || !Number.isFinite(h?.pitch)) return null;
-  const v = VEC[st.eye?.dir] ?? [0, 0];
+  // 연속 눈 방향(임계값 = 1)이 있으면 그것을, 없으면(예전 판정) 방향 이름만으로 옮깁니다.
+  const c = (x) => Math.max(-1.3, Math.min(1.3, x));
+  const vec = st.eye?.vec;
+  const v = vec && Number.isFinite(vec.x) && Number.isFinite(vec.y) ? [c(vec.x), c(vec.y)] : VEC[st.eye?.dir] ?? [0, 0];
   return { head: { x: Math.sin(h.yaw * DEG), y: -Math.sin(h.pitch * DEG) }, eye: { x: v[0] * EYE_SHIFT, y: v[1] * EYE_SHIFT } };
 }
 
@@ -61,9 +64,14 @@ export function createWebcamSketch(parentEl, getState) {
       p.noStroke(); p.fill(col); p.triangle(0, 0, -weight * 3.2, -weight * 2, -weight * 3.2, weight * 2); p.pop();
     }
 
+    let anchor = null; // 표시판 중심(코 위치를 부드럽게 따라감)
+
     // 방향 표시판: 고개(민트 점)·시선(노란 원). onVideo 면 카메라 영상 위에서도 보이도록 대비를 높입니다.
-    function drawPoseBoard(pose, fit, onVideo) {
-      const cx = p.width / 2, cy = fit.y + fit.h / 2;
+    // 얼굴(코)이 보이면 그 위치를 중심으로, 아니면 화면 가운데에 그립니다.
+    function drawPoseBoard(pose, fit, onVideo, nose) {
+      const target = nose ? { x: p.width - (fit.x + nose.x * fit.w), y: fit.y + nose.y * fit.h } : { x: p.width / 2, y: fit.y + fit.h / 2 };
+      anchor = anchor ? { x: anchor.x + (target.x - anchor.x) * 0.3, y: anchor.y + (target.y - anchor.y) * 0.3 } : target; // 떨림 완화
+      const cx = anchor.x, cy = anchor.y;
       const R = Math.min(fit.w, fit.h) * 0.3;
       const guide = p.color(onVideo ? '#ffffff' : THEME.stageMuted); guide.setAlpha(onVideo ? 150 : 90);
       p.noFill(); p.stroke(guide); p.strokeWeight(1);
@@ -123,7 +131,7 @@ export function createWebcamSketch(parentEl, getState) {
       const col = STATUS_COLORS[st.status] ?? STATUS_COLORS.idle;
       const lm = st.hideOverlay ? null : st.landmarks;
       const pose = st.hideOverlay ? null : poseOf(st);
-      if (pose) drawPoseBoard(pose, fit, !!(v && v.videoWidth));
+      if (pose) drawPoseBoard(pose, fit, !!(v && v.videoWidth), Number.isFinite(lm?.[NOSE]?.x) ? lm[NOSE] : null);
       else if (lm) {
         const X = (pt) => p.width - (fit.x + pt.x * fit.w);
         const Y = (pt) => fit.y + pt.y * fit.h;

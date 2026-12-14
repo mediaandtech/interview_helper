@@ -31,23 +31,29 @@ function pickMax(scores, min) {
   return { dir, max };
 }
 
+/** 방향별 점수(임계값 = 1) → 화면 기준 연속 눈 방향 { x: + 오른쪽, y: + 아래 }. 표시판이 임계값 전에도 눈을 따라가게 합니다. */
+const eyeVec = (n) => ({ x: (n.right ?? 0) - (n.left ?? 0), y: (n.down ?? 0) - (n.up ?? 0) });
+
 /** blendshape 방식: 쓸 수 있는 눈마다 보정 기준을 빼고 평균 */
 function eyeByBlend(face, calib, usable) {
   if(face.blendAvailable===false) return {dir:'uncertain',outOfRange:false};
   const th = calib?.eyeThreshold ?? GAZE.eyeThreshold;
+  // 낮춘 위 기준은 정면 기준값(eye0)이 있을 때만: 보정 전에는 평소 위 값(0.11~0.13)만으로 '위'가 되므로 기본값을 씁니다.
+  const calibrated = !!(calib?.eyes0 || calib?.eye0);
+  const bound = (k) => calib?.blendBounds?.[k] ?? (k === 'up' && calibrated ? GAZE.eyeThresholdUp : th);
   const e0 = calib?.eye0 ?? { down: 0, up: 0, left: 0, right: 0 };
   const scores = {};
   if(usable?.length===2) {
-    const individual=usable.map(s=>pickMax(Object.fromEntries(['left','right','up','down'].map(k=>[k,((face.eyes[s].blend[k]??0)-((calib?.eyes0?.[s]??e0)[k]??0))/(calib?.blendBounds?.[k]??th)])),1).dir);
+    const individual=usable.map(s=>pickMax(Object.fromEntries(['left','right','up','down'].map(k=>[k,((face.eyes[s].blend[k]??0)-((calib?.eyes0?.[s]??e0)[k]??0))/bound(k)])),1).dir);
     if(OPP[individual[0]]===individual[1]) return {dir:'uncertain',outOfRange:false};
   }
   for (const k of ['down', 'up', 'left', 'right']) {
     if (!usable) { scores[k] = (face.eye?.[k] ?? 0) - (e0[k] ?? 0); continue; }
     scores[k] = usable.reduce((a, s) => a + (face.eyes[s].blend[k] ?? 0) - ((calib?.eyes0?.[s] ?? e0)[k] ?? 0), 0) / usable.length;
   }
-  const normalized = Object.fromEntries(Object.entries(scores).map(([k,v])=>[k,v/(calib?.blendBounds?.[k] ?? th)]));
+  const normalized = Object.fromEntries(Object.entries(scores).map(([k,v])=>[k,v/bound(k)]));
   const r=pickMax(normalized,1);
-  return { ...r, dir:calib?.blendWeak?.includes(r.dir) ? 'uncertain' : r.dir, outOfRange:false };
+  return { ...r, dir:calib?.blendWeak?.includes(r.dir) ? 'uncertain' : r.dir, outOfRange:false, vec:eyeVec(normalized) };
 }
 
 /** 홍채 방식(실험): 눈 안 홍채 위치를 개인 경계와 비교 */
@@ -62,7 +68,7 @@ function eyeByIris(face, calib, usable) {
   usable.forEach((s, i) => { const sc = irisScores(face.eyes[s].iris, models[i]); for (const k in scores) scores[k] += sc[k] / usable.length; });
   const { dir, max } = pickMax(scores, 1);
   const weak = calib?.iris?.weak ?? [];
-  return { dir: weak.includes(dir) ? 'uncertain' : dir, max, outOfRange: max > GAZE.outOfRangeScale };
+  return { dir: weak.includes(dir) ? 'uncertain' : dir, max, outOfRange: max > GAZE.outOfRangeScale, vec: eyeVec(scores) };
 }
 
 /**
@@ -94,11 +100,11 @@ export function analyzeGaze(face, calib, opts = {}) {
       const want = opts.method ?? calib?.eyeMethod ?? GAZE.eyeMethod;
       const byIris = want === 'iris' ? eyeByIris(face, calib, usable) : null; // 홍채 기준이 없으면 기본 방식
       const r = want === 'iris' && !byIris ? { dir:'uncertain', outOfRange:false } : byIris ?? eyeByBlend(face, calib, usable);
-      eye = { ok: r.dir === 'front', dir: r.dir, source, method: byIris ? 'iris' : 'blendshape', outOfRange: r.outOfRange };
+      eye = { ok: r.dir === 'front', dir: r.dir, source, method: byIris ? 'iris' : 'blendshape', outOfRange: r.outOfRange, vec: r.vec ?? null };
     }
   } else {
     const r = eyeByBlend(face, calib, null);
-    eye = { ok: r.dir === 'front', dir: r.dir, source: 'avg', method: 'blendshape' };
+    eye = { ok: r.dir === 'front', dir: r.dir, source: 'avg', method: 'blendshape', vec: r.vec ?? null };
   }
 
   const screen = face.eyes ? predictScreenGaze(face, calib) : null;
@@ -108,6 +114,15 @@ export function analyzeGaze(face, calib, opts = {}) {
       ?? extractIrisDelta(face, calib, 'R')?.irisDist ?? null) : null);
 
   if (eye.outOfRange) return { frontal:null, reason:'out-of-range', dir:'uncertain', head, eye, conflict:false, screen, irisDist };
+  // 고개가 범위 밖이어도 눈이 반대로 돌아 실제 시선(고개 + 눈)이 정면 범위 안이면 정면입니다.
+  // 예: 턱을 당기고 눈을 치켜떠 카메라를 봄. 고개·눈 모두 '범위 끝 = 1'로 맞춘 화면 기준(오른쪽·아래 +)으로 더합니다.
+  if (!head.ok && eye.vec && eye.dir !== 'closed' && eye.dir !== 'uncertain') {
+    const hx = dy / limits.yawDeg, hy = -dp / limits.pitchDeg;
+    const gx = hx + eye.vec.x, gy = hy + eye.vec.y;
+    if (Math.max(Math.abs(hx), Math.abs(hy)) <= GAZE.headCompMax && Math.max(Math.abs(gx), Math.abs(gy)) < 1) {
+      return { frontal: true, reason: null, dir: 'front', compensated: true, head, eye, conflict: false, screen, irisDist };
+    }
+  }
   const conflict = !head.ok && OPP[headDir] === eye.dir;
   if (!head.ok && !conflict) return { frontal: false, reason: null, dir: headDir, head, eye, conflict, screen, irisDist };
   if (conflict) return { frontal: null, reason: 'conflict', dir: 'mixed', head, eye, conflict, screen, irisDist };

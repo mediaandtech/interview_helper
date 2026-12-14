@@ -114,3 +114,12 @@ test('missing blendshape output is uncertain rather than four zero signals meani
   const f=createGazeFrameBuilder().build(raw());
   assert.equal(analyzeGaze(f.face,{}).frontal,null);
 });
+
+test('builder: one quick gaze shift (saccade) is not mistaken for iris jitter', () => {
+  const b = createGazeFrameBuilder();
+  let f;
+  for (let i = 0; i < 8; i++) {
+    f = b.build(raw({ t: i * 33, lm: { irisL: [i < 3 ? 0 : 0.3, 0], irisR: [i < 3 ? 0 : 0.3, 0] } }));
+    assert.equal(f.quality.eyes.L, 'ok', `frame ${i}`);
+  }
+});

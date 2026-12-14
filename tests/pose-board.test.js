@@ -28,3 +28,11 @@ test('without a face or a head angle nothing is drawn', () => {
   assert.equal(poseOf({ landmarks: null, head: { yaw: 0, pitch: 0 } }), null);
   assert.equal(poseOf({ landmarks: [{}], head: { ok: false, dir: 'left' } }), null);
 });
+
+test('continuous eye vector moves the gaze circle before the direction threshold', () => {
+  const landmarks = [{ x: 0.5, y: 0.5 }];
+  const slightUp = poseOf({ landmarks, head: { yaw: 0, pitch: 0 }, eye: { dir: 'front', vec: { x: 0, y: -0.5 } } });
+  assert.ok(slightUp.eye.y < 0 && slightUp.eye.x === 0); // 임계값 전에도 위쪽으로
+  const far = poseOf({ landmarks, head: { yaw: 0, pitch: 0 }, eye: { dir: 'right', vec: { x: 9, y: 0 } } });
+  assert.ok(near(far.eye.x, 1.3 * 0.7)); // 너무 멀리는 가지 않음
+});

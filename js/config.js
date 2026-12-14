@@ -26,10 +26,12 @@ export const PERSONAL = {
 /** 시선 판정 */
 export const GAZE = {
   yawDeg: 15,          // 정면 기준 대비 좌우 고개 허용 각도
+  headCompMax: 2,      // 고개가 허용 각도의 이 배수 안이면 눈이 반대로 돌아 정면을 볼 때 정면으로 인정(고개+눈 합산)
   pitchDeg: 12,        // 정면 기준 대비 위아래 고개 허용 각도
   eyeThreshold: 0.5,   // 눈 방향 blendshape(기준 대비) 임계값
-  flipYaw: false,      // 시선 테스트에서 좌우가 반대로 나오면 true
-  flipPitch: false,    // 시선 테스트에서 위아래가 반대로 나오면 true
+  eyeThresholdUp: 0.12, // 위 보기 값은 작게 나와(확실히 올려도 +0.15, 정면 흔들림 ±0.07) 따로 낮춤. 정밀 보정이 있으면 개인 경계가 우선
+  flipYaw: true,       // MediaPipe 변환 행렬 부호가 반대: 고개를 왼쪽으로 돌리면 '오른쪽'으로 나왔음(실제 카메라·공개 영상으로 확인, 2026-12-14)
+  flipPitch: true,     // 위아래도 같음: 고개를 숙이면 '위'로 나왔음(공개 영상의 코 위치와 대조해 확인, 2026-12-14)
   flipIrisX: false,    // 홍채 좌우가 반대로 나오면 true
 
   // ── 측정 유효성 ──
@@ -39,7 +41,7 @@ export const GAZE = {
   eyeClosedRatio: 0.5, // 보정 때 눈 열림의 이 비율보다 좁으면 '좁음' (개인 기준이 있을 때)
   blinkScore: 0.5,     // 눈 감김 blendshape 기준
   eyeMinWidthRatio: 0.6, // 한쪽 눈 너비가 다른 눈의 이 비율보다 작으면 가림·옆모습으로 보고 제외
-  irisJitter: 0.12,    // 최근 프레임들의 홍채 위치 표준편차가 이보다 크면 불안정(눈 너비 단위)
+  irisJitter: 0.12,    // 최근 프레임 사이 홍채 이동량의 중앙값이 이보다 크면 불안정(눈 너비 단위). 한 번 크게 옮겨 가는 시선 이동은 해당 없음
   irisMaxOffset: 0.6,  // 홍채가 눈 중심에서 이보다 멀면(눈 밖) 검출 오류로 봄
 
   // ── 홍채 방식(실험) ──
@@ -48,8 +50,8 @@ export const GAZE = {
   outOfRangeScale: 3,                  // 경계 거리의 이 배수를 넘으면 보정 범위 밖으로 표시
 
   // ── 시간 안정화 ──
-  smoothTauSec: 0.15,  // 각도 평활화 시간상수
-  switchHoldSec: 0.3,  // 방향이 이만큼 이어져야 표시 방향을 바꿈
+  smoothTauSec: 0.08,  // 각도 평활화 시간상수
+  switchHoldSec: 0.15, // 방향이 이만큼 이어져야 표시 방향을 바꿈. 0.3s+0.15s 일 때 시선 변화를 평균 0.43s 늦게 따라가 줄임(영상 측정: 0.21s, 깜빡임 +15%)
   gapResetSec: 0.5,    // 측정 공백이 이보다 길면 필터 초기화
 
   // ── 재보정 안내 ──

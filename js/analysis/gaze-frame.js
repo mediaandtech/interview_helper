@@ -13,10 +13,10 @@ export function frameFreshness({ videoTime, lastVideoTime, nowMs, lastFreshMs, s
   return { fresh: false, stale: ageMs > staleMs, ageMs };
 }
 
-const std = (xs) => {
-  if (xs.length < 2) return 0;
-  const m = xs.reduce((a, b) => a + b, 0) / xs.length;
-  return Math.sqrt(xs.reduce((a, b) => a + (b - m) ** 2, 0) / xs.length);
+/** 이웃 프레임 사이 이동량의 중앙값: 떨림은 크게, 한 번 옮겨 가는 시선 이동(급속 안구 운동)은 작게 나옵니다. */
+const medianStep = (xs) => {
+  const d = xs.slice(1).map((x, i) => Math.abs(x - xs[i])).sort((a, b) => a - b);
+  return d.length ? d[Math.floor(d.length / 2)] : 0;
 };
 
 /**
@@ -32,7 +32,7 @@ export function createGazeFrameBuilder(getBase = () => null) {
     if (h.length && t - h[h.length - 1].t > GAZE.gapResetSec * 1000) h.length = 0;
     if (iris) h.push({ t, x: iris.x, y: iris.y });
     while (h.length > JITTER_N) h.shift();
-    return h.length >= JITTER_N && Math.max(std(h.map((p) => p.x)), std(h.map((p) => p.y))) > GAZE.irisJitter;
+    return h.length >= JITTER_N && Math.max(medianStep(h.map((p) => p.x)), medianStep(h.map((p) => p.y))) > GAZE.irisJitter;
   }
 
   return {
