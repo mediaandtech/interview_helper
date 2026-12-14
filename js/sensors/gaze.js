@@ -56,10 +56,17 @@ export async function initGaze({ deviceId } = {}) {
     }
   }
 
+  // 첫 추론은 모델 그래프를 처음 준비하느라 수 초(실측 약 8초) 걸립니다. 정면 보정 5초를 잡아먹지 않도록
+  // '장치 켜는 중' 단계에서 한 번 미리 돌려 둡니다. 실패해도 이후 detect()가 다시 시도하므로 무시합니다.
+  let lastTs = 0;
+  try {
+    if (video.readyState < 2) await Promise.race([new Promise((ok) => video.addEventListener('loadeddata', ok, { once: true })), new Promise((ok) => setTimeout(ok, 2000))]);
+    if (video.readyState >= 2) { lastTs = performance.now(); landmarker.detectForVideo(video, lastTs); }
+  } catch { /* 미리 돌리기 실패는 무시 */ }
+
   let base = null;
   const builder = createGazeFrameBuilder(() => base);
   let lastVideoTime = -1;
-  let lastTs = 0;
   let lastFreshMs = -Infinity;
   let last = builder.build({ landmarks: null, matrix: null, nowMs: 0 });
   const blank = (nowMs, reason) => ({ t: nowMs, fresh: false, ageMs: 0, face: null, landmarks: null, quality: { reason, eyes: { L: 'missing', R: 'missing' } } });
