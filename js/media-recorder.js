@@ -24,7 +24,7 @@ export function startRecording(sensors, enabled, env = globalThis) {
     recorder.start(1000);
   } catch { return unavailable('녹화를 시작하지 못했습니다. 측정은 계속됩니다.'); }
   return {
-    message: tracks.some(t=>t.kind==='video') ? '녹화 중 · 현재 탭에만 보관' : '녹음 중 · 현재 탭에만 보관',
+    message: tracks.some(t=>t.kind==='video') ? '녹화 중 · 이 브라우저에 저장' : '녹음 중 · 이 브라우저에 저장',
     stop() {
       if (result) return done;
       if (!timer) {
