@@ -134,8 +134,16 @@ export function SetupScreen({ store, live, actions, vm: getVm }) {
             </div>
           </div>
           <div class="flex flex-col gap-3">
+            {st.pastSettings.length ? (
+              <Field label="이전 설정 불러오기 (선택)" htmlFor="load-previous" hint="고른 기록의 질문·목표 시간·속도·음량 범위·시선 기준을 그대로 가져옵니다.">
+                <select class="select" id="load-previous" value="" onChange={(e) => { const id = e.currentTarget.value; e.currentTarget.value = ''; actions.loadPrevious(id); }}>
+                  <option value="">기록을 고르세요</option>
+                  {st.pastSettings.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
+                </select>
+              </Field>
+            ) : null}
             <Field label="면접 질문 (선택)" htmlFor="question" hint="같은 질문으로 다시 연습하면 리포트에서 이전 답변과 나란히 비교할 수 있어요.">
-              <input class="input" id="question" type="text" maxLength={1000} list="recent-questions" placeholder="예: 지원 동기를 말씀해 주세요"
+              <input key={`q${st.formRev}`} class="input" id="question" type="text" maxLength={1000} list="recent-questions" placeholder="예: 지원 동기를 말씀해 주세요"
                 defaultValue={f.question} onInput={(e) => actions.setForm({ question: e.currentTarget.value })} />
               <datalist id="recent-questions">{st.recentQuestions.map((q) => <option key={q} value={q} />)}</datalist>
             </Field>
@@ -277,11 +285,19 @@ export function SetupScreen({ store, live, actions, vm: getVm }) {
         <div class="flex flex-col gap-3.5">
           <Field label="말하기 속도 참고 범위 (음절/분)" hint="듣기 좋은 속도 연구(약 300–360 음절/분)를 바탕으로, 준비 확인 때 읽은 내 속도에 맞춰 정해집니다. 평가 기준이 아닙니다.">
             <div class="number-pair">
-              <input class="input num" id="rate-min" type="number" step="10" aria-label="속도 최소" value={f.rateMin} onInput={(e) => actions.setForm({ rateMin: e.currentTarget.value })} />
+              <input class="input num" id="rate-min" type="number" step="10" aria-label="속도 최소" value={f.rateMin} onInput={(e) => actions.setRange({ rateMin: e.currentTarget.value })} />
               <span>–</span>
-              <input class="input num" id="rate-max" type="number" step="10" aria-label="속도 최대" value={f.rateMax} onInput={(e) => actions.setForm({ rateMax: e.currentTarget.value })} />
+              <input class="input num" id="rate-max" type="number" step="10" aria-label="속도 최대" value={f.rateMax} onInput={(e) => actions.setRange({ rateMax: e.currentTarget.value })} />
             </div>
           </Field>
+          <Field label="목소리 크기 참고 범위 (dB, 준비 확인 때 내 목소리 대비)" hint="0은 준비 확인 때 읽은 평소 목소리입니다. 여럿에게 말하는 발표는 평소보다 크게(+), 마이크가 가까운 화상 면접은 평소 근처가 연구에서 관찰된 수준입니다.">
+            <div class="number-pair">
+              <input class="input num" id="vol-min" type="number" step="1" min="-30" max="30" aria-label="음량 최소" value={f.volMin} onInput={(e) => actions.setRange({ volMin: e.currentTarget.value })} />
+              <span>–</span>
+              <input class="input num" id="vol-max" type="number" step="1" min="-30" max="30" aria-label="음량 최대" value={f.volMax} onInput={(e) => actions.setRange({ volMax: e.currentTarget.value })} />
+            </div>
+          </Field>
+          <div><Button id="reset-ranges" variant="ghost" size="sm" icon="refresh" onClick={actions.resetRanges}>연구·내 읽기 속도 기준으로 되돌리기</Button></div>
           <div class="h-px bg-border" />
           <div class="flex flex-col gap-3">
             <div>

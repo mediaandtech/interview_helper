@@ -64,6 +64,29 @@ export function isReady() {
   return ctl.tried && faceOk && voiceOk && !ctl.running;
 }
 
+/** 불러올 수 있는 이전 기록 설정(최신순, 데모 제외) */
+function pastSettingsList() {
+  return (app.reviewSessions ?? []).filter((x) => !x.demo && x.settings).slice().reverse()
+    .map((x) => ({ id: String(x.id), label: `${x.settings.question || '제목 없는 연습'} · ${x.date}${x.testMode ? ' (테스트)' : ''}` }));
+}
+
+/** 저장된 설정 → 입력칸 값(원고·녹화 여부 제외 항목 포함) */
+function formFromSettings(s, preset) {
+  return {
+    question: s?.question ?? '',
+    durMin: String(Math.max(1, Math.round((s?.durationSec ?? 120) / 60))),
+    rateMin: String(s?.rateMin ?? preset.rateMin),
+    rateMax: String(s?.rateMax ?? preset.rateMax),
+    volMin: String(s?.volMin ?? preset.volMin),
+    volMax: String(s?.volMax ?? preset.volMax),
+    gazeYaw: String(s?.gazeLimits?.yawDeg ?? GAZE.yawDeg),
+    gazePitch: String(s?.gazeLimits?.pitchDeg ?? GAZE.pitchDeg),
+    eyeMethod: s?.eyeMethod ?? 'blendshape',
+    recordAnswer: s?.recordAnswer ?? false,
+    focusMode: s?.focusMode ?? false,
+  };
+}
+
 function readForm() {
   const f = store.get().form;
   const num = (v, fallback) => {
@@ -78,9 +101,12 @@ function readForm() {
   if (rateMin > rateMax) [rateMin, rateMax] = [rateMax, rateMin];
   const gazeLimits = { yawDeg: Math.min(90, Math.max(1, num(f.gazeYaw, GAZE.yawDeg))), pitchDeg: Math.min(90, Math.max(1, num(f.gazePitch, GAZE.pitchDeg))) };
   rateMin = Math.max(1, Math.min(1000, rateMin)); rateMax = Math.max(rateMin, Math.min(1000, rateMax));
+  let volMin = num(f.volMin, p.volMin), volMax = num(f.volMax, p.volMax);
+  if (volMin > volMax) [volMin, volMax] = [volMax, volMin];
+  volMin = Math.max(-30, Math.min(30, volMin)); volMax = Math.max(volMin, Math.min(30, volMax));
   return {
     presetKey: ctl.presetKey, durationSec, rateMin, rateMax, gazeLimits,
-    volMin: p.volMin, volMax: p.volMax, readRate: ctl.readRate ?? null, rateScale: ctl.rateScale ?? null,
+    volMin, volMax, readRate: ctl.readRate ?? null, rateScale: ctl.rateScale ?? null,
     eyeMethod: f.eyeMethod,
     question: String(f.question ?? '').trim(),
     script: String(f.script ?? '').trim().slice(0, SCRIPT.maxChars),
@@ -255,10 +281,13 @@ async function runCalibration() {
       ctl.readRate = v.readRate ?? null;
       ctl.rateScale = v.rateScale ?? null;
       // 읽은 속도를 쟀으면 속도 참고 범위를 유형 범위 안에서 내 속도 쪽으로 맞춥니다(세부 기준에서 고칠 수 있음).
-      const range = personalRateRange(PRESETS[ctl.presetKey] ?? PRESETS.interview, v.readRate);
-      store.set({ form: { ...store.get().form, rateMin: String(range.rateMin), rateMax: String(range.rateMax) } });
+      const f = store.get().form;
+      const range = ctl.rangeLocked
+        ? { rateMin: f.rateMin, rateMax: f.rateMax } // 직접 정하거나 불러온 범위는 그대로 둡니다
+        : personalRateRange(PRESETS[ctl.presetKey] ?? PRESETS.interview, v.readRate);
+      if (!ctl.rangeLocked) store.set({ form: { ...f, rateMin: String(range.rateMin), rateMax: String(range.rateMax) } });
       setStep('voice', 'done', v.readRate
-        ? `기준 음량 ${ctl.calib.baseDb.toFixed(0)} dB · 읽기 속도 약 ${Math.round(v.readRate)}음절/분 → 속도 참고 범위 ${range.rateMin}–${range.rateMax}`
+        ? `기준 음량 ${ctl.calib.baseDb.toFixed(0)} dB · 읽기 속도 약 ${Math.round(v.readRate)}음절/분 → 속도 참고 범위 ${range.rateMin}–${range.rateMax}${ctl.rangeLocked ? ' (직접 정한 범위 유지)' : ''}`
         : `기준 음량 ${ctl.calib.baseDb.toFixed(0)} dB`);
     } else {
       ctl.calib.baseDb = null;
@@ -425,6 +454,26 @@ const actions = {
     store.set({ form: { ...store.get().form, ...patch } });
     if ('script' in patch) saveScript(patch.script);
   },
+  /** 세부 기준에서 범위를 직접 고침: 이후 준비 확인이 속도 범위를 덮어쓰지 않습니다. */
+  setRange: (patch) => { ctl.rangeLocked = true; actions.setForm(patch); },
+  resetRanges: () => {
+    ctl.rangeLocked = false;
+    const p = PRESETS[ctl.presetKey] ?? PRESETS.interview;
+    const r = personalRateRange(p, ctl.readRate);
+    actions.setForm({ rateMin: String(r.rateMin), rateMax: String(r.rateMax), volMin: String(p.volMin), volMax: String(p.volMax) });
+  },
+  loadPrevious: (id) => {
+    const s = (app.reviewSessions ?? []).find((x) => String(x.id) === String(id))?.settings;
+    if (!s) return;
+    const p = PRESETS[s.presetKey] ?? PRESETS.interview;
+    ctl.presetKey = PRESETS[s.presetKey] ? s.presetKey : 'interview';
+    ctl.readRate = s.readRate ?? null;
+    ctl.rateScale = s.rateScale ?? null;
+    ctl.rangeLocked = true;
+    store.set({ formRev: store.get().formRev + 1 }); // 비제어 입력칸(질문)을 새 값으로 다시 그립니다
+    actions.setForm(formFromSettings(s, p));
+    showToast('이전 기록의 설정을 불러왔습니다. 준비 확인을 다시 해도 속도·음량 범위는 그대로 둡니다.', 3200);
+  },
   goStep: setWizardStep,
   runCalibration, runPrecise, clearPrecise, startMonitoring, startQuickTest, toggleTestMode,
   changeDevice, importJson, setSaveProfile, deleteProfile,
@@ -489,6 +538,7 @@ export function enter(appRef, payload = {}) {
     presetKey: s?.presetKey ?? 'interview',
     readRate: s?.readRate ?? null,
     rateScale: s?.rateScale ?? null,
+    rangeLocked: false,
     camDeviceId: s?.camDeviceId ?? '',
     micDeviceId: s?.micDeviceId ?? '',
     calib: EMPTY_CALIB(), basicCalib: null,
@@ -506,18 +556,12 @@ export function enter(appRef, payload = {}) {
     wizardStep: initialStep,
     testMode: !!app.testMode,
     recentQuestions,
+    formRev: 0,
+    pastSettings: pastSettingsList(),
     form: {
-      question: s?.question ?? '',
+      ...formFromSettings(s, preset),
       script: s?.script ?? loadSavedScript(), // 새로고침 뒤에도 이 브라우저에 저장한 원고를 불러옴
       scriptFollow: s?.scriptFollow ?? true, // 기본 켬(원고를 넣었을 때만 동작, 음성이 브라우저 음성 인식 서버로 전송됨)
-      durMin: String(Math.max(1, Math.round((s?.durationSec ?? 120) / 60))),
-      rateMin: String(s?.rateMin ?? preset.rateMin),
-      rateMax: String(s?.rateMax ?? preset.rateMax),
-      gazeYaw: String(s?.gazeLimits?.yawDeg ?? GAZE.yawDeg),
-      gazePitch: String(s?.gazeLimits?.pitchDeg ?? GAZE.pitchDeg),
-      eyeMethod: s?.eyeMethod ?? 'blendshape',
-      recordAnswer: s?.recordAnswer ?? false,
-      focusMode: s?.focusMode ?? false,
     },
     steps: IDLE_STEPS(),
     calibBusy: false,
@@ -532,6 +576,9 @@ export function enter(appRef, payload = {}) {
     privacyOpen: false,
   });
   live = createStore({ progress: 0, micDb: null, verify: null });
+  // 첫 화면이 열릴 때 저장된 기록을 아직 읽는 중일 수 있어, 다 읽으면 목록을 채웁니다.
+  const ownStore = store;
+  app.sessionsReady?.then(() => ownStore.set({ pastSettings: pastSettingsList() }));
 
   unmountMain = mountScreen(root, h(SetupScreen, { store, live, actions, vm: viewModel }));
   unmountActions = mountScreen(document.getElementById('topbar-right'), h(SetupActions, { store, actions }));
