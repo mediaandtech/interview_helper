@@ -157,3 +157,16 @@ test('formatBytes shows storage use in readable units', async () => {
   expect(formatBytes(250 * 1024 * 1024)).toBe('약 250MB');
   expect(formatBytes(1.5 * 1024 * 1024 * 1024)).toBe('약 1.5GB');
 });
+
+test('RecordsScreen filters records by the same title', async () => {
+  const { RecordsScreen } = await import('../../js/ui/preact/screens/Records.jsx');
+  const { createStore } = await import('../../js/ui/preact/store.js');
+  const rec = (id, question) => ({ id, date: '12/14', settings: { question }, review: {} });
+  const store = createStore({ sessions: [rec(1, '지원 동기'), rec(2, '자기소개'), rec(3, '지원 동기')], limits: { maxSessions: 200, maxRecordings: 20 }, storage: null, loading: false });
+  render(<RecordsScreen store={store} actions={{ open() {}, remove() {}, newPractice() {} }} />);
+  expect(screen.getAllByRole('listitem')).toHaveLength(3);
+  fireEvent.change(screen.getByLabelText('제목별 보기'), { target: { value: '지원 동기' } });
+  expect(screen.getAllByRole('listitem')).toHaveLength(2);
+  fireEvent.change(screen.getByLabelText('제목별 보기'), { target: { value: '' } });
+  expect(screen.getAllByRole('listitem')).toHaveLength(3);
+});

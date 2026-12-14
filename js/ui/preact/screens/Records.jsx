@@ -1,4 +1,5 @@
 // 연습 기록 목록(Preact). 이 브라우저에 저장된 기록을 최신순으로 보여 주고, 누르면 리포트를 엽니다.
+import { useState } from 'preact/hooks';
 import { useStore } from '../store.js';
 import { formatClock } from '../../../util/time.js';
 import { Button, IconButton, Icon, EmptyState } from '../components/primitives.jsx';
@@ -67,6 +68,9 @@ export function RecordsScreen({ store, actions }) {
     const q = s.settings?.question;
     if (q) counts.set(q, (counts.get(q) ?? 0) + 1);
   }
+  const [filter, setFilter] = useState('');
+  const active = counts.has(filter) ? filter : ''; // 걸러 둔 제목의 기록을 모두 지우면 전체로 돌아갑니다.
+  const shown = active ? st.sessions.filter((s) => s.settings?.question === active) : st.sessions;
   return (
     <div class="records studio-screen">
       <header class="records-head">
@@ -74,9 +78,18 @@ export function RecordsScreen({ store, actions }) {
         <p>측정값·메모는 최근 {st.limits.maxSessions}개, 녹화는 그중 최근 {st.limits.maxRecordings}개까지 이 브라우저에 자동 저장됩니다. 서버로 보내지 않으며, 함께 쓰는 컴퓨터라면 다 본 뒤 지워 주세요.</p>
         <StorageLine storage={st.storage} />
       </header>
+      {counts.size ? (
+        <label class="records-filter">
+          <span>제목별 보기</span>
+          <select class="select" id="records-filter" value={active} onChange={(e) => setFilter(e.currentTarget.value)}>
+            <option value="">전체 ({st.sessions.length})</option>
+            {[...counts].map(([q, n]) => <option key={q} value={q}>{q} ({n})</option>)}
+          </select>
+        </label>
+      ) : null}
       {st.sessions.length ? (
         <ul class="records-list" aria-label="저장된 연습 기록">
-          {st.sessions.map((s) => <RecordRow key={s.id} session={s} sameCount={counts.get(s.settings?.question) ?? 0} actions={actions} />)}
+          {shown.map((s) => <RecordRow key={s.id} session={s} sameCount={counts.get(s.settings?.question) ?? 0} actions={actions} />)}
         </ul>
       ) : (
         <div class="records-empty">
