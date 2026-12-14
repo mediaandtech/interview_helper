@@ -9,6 +9,7 @@ import { startAudio } from '../sensors/audio.js';
 import { initGaze } from '../sensors/gaze.js';
 import { loadSessions } from '../util/session-db.js';
 import { buildReview } from '../analysis/review.js';
+import { REVIEW } from '../config.js';
 // 색·간격 등 디자인 토큰은 css/tokens.css 가 원본입니다(p5 그림용 값은 js/config.js, 테스트로 일치 확인).
 
 const screens = { setup, practice, report, gazetest, records };
@@ -52,8 +53,8 @@ export const app = {
 app.sessionsReady = loadSessions().then((saved) => {
   const inTab = app.reviewSessions ?? [];
   const ids = new Set(inTab.map((x) => x.id));
-  // 관찰 요약이 생기기 전에 저장한 기록은 표본으로 다시 계산합니다(저장값은 그대로).
-  for (const x of saved) if (!x.review?.ranges && x.samples?.length) x.review = buildReview(x.samples, x.settings, x.review?.durationSec);
+  // 계산 방식이 바뀌기 전에 저장한 기록은 표본으로 다시 계산합니다(저장값은 그대로).
+  for (const x of saved) if (x.review?.reviewVersion !== REVIEW.reviewVersion && x.samples?.length) x.review = buildReview(x.samples, x.settings, x.review?.durationSec);
   app.reviewSessions = [...saved.filter((x) => !ids.has(x.id)), ...inTab];
   app.lastReview ??= app.reviewSessions.at(-1) ?? null;
   if (app.current && app.current !== 'practice') app.renderShell();

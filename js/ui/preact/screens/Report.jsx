@@ -1,10 +1,10 @@
 // ③ 분석 리포트 화면(Preact). 영상·타임라인을 앞에 두고 구간·메모·비교를 보조 인스펙터로 둡니다.
 // 재생 위치(t)는 좁은 live 저장소로 구독해 시계·슬라이더·설명만 다시 그립니다. <video> 는 다시 만들지 않습니다.
 import { useRef } from 'preact/hooks';
-import { PRESETS } from '../../../config.js';
+import { PRESETS, REVIEW } from '../../../config.js';
 import { useStore } from '../store.js';
 import { formatClock } from '../../../util/time.js';
-import { intervalCategory } from '../../../analysis/review.js';
+import { intervalCategory, rangeLevel, levelWord } from '../../../analysis/review.js';
 import { Button, Icon, Field, Card, KpiPill, InfoRow, EmptyState, DataTable } from '../components/primitives.jsx';
 import { Tabs } from '../components/Tabs.jsx';
 
@@ -219,20 +219,19 @@ const span = (x) => `${formatClock(x.start)}–${formatClock(x.end)}`;
 function Findings({ review: r, settings: s, onSeek }) {
   const longest = (test) => r.intervals.filter((x) => test(x.label)).sort((a, b) => b.dur - a.dur)[0];
   const rows = [];
-  const range = (key, name, below, above, basis) => {
+  const range = (key, name, basis) => {
     const g = r.ranges?.[key];
     if (!g?.totalSec) return rows.push({ key, name, text: '측정된 구간이 없습니다.', basis });
-    const parts = [];
-    if (g.aboveSec >= 0.5) parts.push(`${above} ${pct(g.aboveSec, g.totalSec)}%`);
-    if (g.belowSec >= 0.5) parts.push(`${below} ${pct(g.belowSec, g.totalSec)}%`);
+    const parts = ['farAbove', 'slightAbove', 'slightBelow', 'farBelow']
+      .filter((l) => g[`${l}Sec`] >= 0.5).map((l) => `${levelWord(key, l)} ${pct(g[`${l}Sec`], g.totalSec)}%`);
     rows.push({
       key, name, basis, out: parts.length > 0,
       text: parts.length ? `측정된 ${g.totalSec.toFixed(0)}초 중 참고 범위 안 ${pct(g.inSec, g.totalSec)}% · ${parts.join(' · ')}` : `측정된 ${g.totalSec.toFixed(0)}초 동안 참고 범위 안에 있었습니다.`,
       long: longest((l) => intervalCategory(l) === key),
     });
   };
-  range('rate', '말하기 속도', '느림', '빠름', `참고 ${s.rateMin}–${s.rateMax}음절/분 · 듣기 편한 속도 연구(1분에 약 300음절 안팎)를 바탕으로 한 범위`);
-  range('volume', '목소리 크기', '작음', '큼', `참고 ${r.ranges?.volume?.lo}~${r.ranges?.volume?.hi > 0 ? '+' : ''}${r.ranges?.volume?.hi} dB · 준비 확인 때 평소 목소리를 0으로 한 차이`);
+  range('rate', '말하기 속도', `참고 ${s.rateMin}–${s.rateMax}음절/분 · 범위에서 ${REVIEW.slightRate}음절/분까지는 '조금' · 듣기 편한 속도 연구(1분에 약 300음절 안팎)를 바탕으로 한 범위`);
+  range('volume', '목소리 크기', `참고 ${r.ranges?.volume?.lo}~${r.ranges?.volume?.hi > 0 ? '+' : ''}${r.ranges?.volume?.hi} dB · 범위에서 ${REVIEW.slightDb} dB까지는 '조금' · 준비 확인 때 평소 목소리를 0으로 한 차이`);
   if (r.frontalPct != null) {
     const out = 100 - r.frontalPct;
     rows.push({
@@ -269,11 +268,15 @@ export function ReportScreen({ session, allSessions, previous, store, live, acti
   const signed = (v) => `${v > 0 ? '+' : ''}${v}`;
   const volRange = set.volMin != null ? `참고 ${signed(set.volMin)}~${signed(set.volMax)} dB · ` : '';
   // 화면에 보이는 반올림 값으로 비교합니다(299.6 이 '300 · 느림'으로 보이지 않게).
-  const side = (raw, lo, hi, below, above, digits = 0) => { const v = raw == null ? null : Number(raw.toFixed(digits)); return (v == null || lo == null ? '' : v < lo ? ` · ${below}` : v > hi ? ` · ${above}` : ' · 범위 안'); };
+  const side = (kind, raw, lo, hi, slight, digits = 0) => {
+    if (raw == null || lo == null) return '';
+    const l = rangeLevel(Number(raw.toFixed(digits)), lo, hi, slight); // 보이는 반올림 값으로 비교
+    return ` · ${levelWord(kind, l)}`;
+  };;
   const kpis = [
     { label: '정면 범위 안', value: valueText(r.frontalPct, '%'), sub: `유효 시선 ${r.faceCoverageSec.toFixed(1)}초` },
-    { label: '말하기 속도 (음절/분)', value: valueText(r.avgRate) + side(r.avgRate, set.rateMin, set.rateMax, '느림', '빠름'), sub: `참고 ${set.rateMin}–${set.rateMax}${set.readRate ? ` · 읽기 ${Math.round(set.readRate)}` : ''}` },
-    { label: '기준 대비 음량', value: valueText(r.avgDeltaDb, ' dB', 1) + side(r.avgDeltaDb, r.ranges?.volume?.lo, r.ranges?.volume?.hi, '작음', '큼', 1), sub: `${volRange}발화 ${r.speakingSec.toFixed(1)}초` },
+    { label: '말하기 속도 (음절/분)', value: valueText(r.avgRate) + side('rate', r.avgRate, set.rateMin, set.rateMax, REVIEW.slightRate), sub: `참고 ${set.rateMin}–${set.rateMax}${set.readRate ? ` · 읽기 ${Math.round(set.readRate)}` : ''}` },
+    { label: '기준 대비 음량', value: valueText(r.avgDeltaDb, ' dB', 1) + side('volume', r.avgDeltaDb, r.ranges?.volume?.lo, r.ranges?.volume?.hi, REVIEW.slightDb, 1), sub: `${volRange}발화 ${r.speakingSec.toFixed(1)}초` },
     { label: '음량 변화 폭', value: valueText(r.volumeStdDb, ' dB', 1), sub: '발화 중 음량이 달라진 폭' },
     { label: '음높이 변화', value: valueText(r.pitchSt, ' 반음', 1), sub: '발화 중 분산 정도' },
   ];

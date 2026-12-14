@@ -1,5 +1,5 @@
 // 관찰값만 계산합니다. 점수·등급·행동 권고를 생성하지 않습니다.
-import { AUDIO, PRESETS } from '../config.js';
+import { AUDIO, PRESETS, REVIEW } from '../config.js';
 import { summarizeGaze, timedSlices } from './gaze-timeline.js';
 import { GAZE_REASON_TEXT } from './gaze-logic.js';
 import { semitoneStd } from './audio-math.js';
@@ -28,15 +28,26 @@ export function observedSegments(samples, classify) {
   return out;
 }
 
-/** 참고 범위 기준 시간 나눔(초): 측정된 시간 중 범위 아래·안·위. */
-export function rangeShare(slices, key, lo, hi) {
-  const out = { totalSec: 0, belowSec: 0, inSec: 0, aboveSec: 0 };
+/** 참고 범위와 비교한 단계: farBelow · slightBelow · in · slightAbove · farAbove (범위 끝에서 slight 까지는 '조금'). */
+export function rangeLevel(v, lo, hi, slight) {
+  if (v < lo) return v < lo - slight ? 'farBelow' : 'slightBelow';
+  if (v > hi) return v > hi + slight ? 'farAbove' : 'slightAbove';
+  return 'in';
+}
+
+/** 참고 범위 기준 시간 나눔(초). belowSec·aboveSec 는 조금+많이 합계. */
+export function rangeShare(slices, key, lo, hi, slight) {
+  const out = { totalSec: 0, inSec: 0, slightBelowSec: 0, farBelowSec: 0, slightAboveSec: 0, farAboveSec: 0 };
   for (const s of slices) {
     out.totalSec += s.weight;
-    if (s[key] < lo) out.belowSec += s.weight; else if (s[key] > hi) out.aboveSec += s.weight; else out.inSec += s.weight;
+    out[`${rangeLevel(s[key], lo, hi, slight)}Sec`] += s.weight;
   }
-  return out;
+  return { ...out, belowSec: out.slightBelowSec + out.farBelowSec, aboveSec: out.slightAboveSec + out.farAboveSec };
 }
+
+const LEVEL_WORD = { rate: { slightBelow: '조금 느림', farBelow: '많이 느림', slightAbove: '조금 빠름', farAbove: '많이 빠름' },
+  volume: { slightBelow: '조금 작음', farBelow: '많이 작음', slightAbove: '조금 큼', farAbove: '많이 큼' } };
+export const levelWord = (kind, level) => LEVEL_WORD[kind][level] ?? '범위 안';
 
 export function buildReview(samples, settings, elapsed) {
   const durationSec = Math.max(0, elapsed ?? (samples.at(-1)?.t ?? 0) + (samples.length ? 0.1 : 0));
@@ -52,10 +63,11 @@ export function buildReview(samples, settings, elapsed) {
   const intervals = [
     ...observedSegments(gaze.slices, s => s.frontal === false ? '정면 참고 범위 밖' : null),
     ...observedSegments(gaze.slices, s => s.gazeReason ? GAZE_REASON_TEXT[s.gazeReason]??s.gazeReason : s.faceMissing ? '얼굴 검출 안 됨' : null),
-    ...observedSegments(recorded, s => !s.speaking || s.deltaDb == null ? null : s.deltaDb < volMin ? '기준 대비 음량 낮음' : s.deltaDb > volMax ? '기준 대비 음량 높음' : null),
-    ...observedSegments(recorded, s => s.rate == null ? null : s.rate < settings.rateMin ? '속도 참고 범위 아래' : s.rate > settings.rateMax ? '속도 참고 범위 위' : null),
+    ...observedSegments(recorded, s => { if (!s.speaking || s.deltaDb == null) return null; const l = rangeLevel(s.deltaDb, volMin, volMax, REVIEW.slightDb); return l === 'in' ? null : `음량 ${levelWord('volume', l)}`; }),
+    ...observedSegments(recorded, s => { if (s.rate == null) return null; const l = rangeLevel(s.rate, settings.rateMin, settings.rateMax, REVIEW.slightRate); return l === 'in' ? null : `속도 ${levelWord('rate', l)}`; }),
   ].filter(x => x.dur + 1e-8 >= 1).sort((a,b) => a.start-b.start);
   return {
+    reviewVersion: REVIEW.reviewVersion,
     durationSec, intervals,
     frontalPct:gaze.frontalPct,
     gazeTimeline:gaze.slices, gazeUnknownSec:gaze.unknownSec, gazeReasons:gaze.reasons, gazeComparison:gaze.comparison,
@@ -63,8 +75,8 @@ export function buildReview(samples, settings, elapsed) {
     avgRate:weighted(rates,'rate'),
     avgDeltaDb, volumeStdDb,
     ranges: {
-      rate: { lo: settings.rateMin, hi: settings.rateMax, ...rangeShare(rates, 'rate', settings.rateMin, settings.rateMax) },
-      volume: { lo: volMin, hi: volMax, ...rangeShare(spoken, 'deltaDb', volMin, volMax) },
+      rate: { lo: settings.rateMin, hi: settings.rateMax, ...rangeShare(rates, 'rate', settings.rateMin, settings.rateMax, REVIEW.slightRate) },
+      volume: { lo: volMin, hi: volMax, ...rangeShare(spoken, 'deltaDb', volMin, volMax, REVIEW.slightDb) },
     },
     pitchSt: semitoneStd(samples.filter(s=>s.speaking && s.hz).map(s=>s.hz)),
     faceCoverageSec:gaze.validSec,
