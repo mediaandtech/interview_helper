@@ -203,7 +203,7 @@ export function SetupScreen({ store, live, actions, vm: getVm }) {
               <div class="calib-steps">
                 <Checklist items={[
                   { key: 'face', title: `카메라 렌즈를 정면으로 바라보세요 (${CALIB.faceSec}초)`, ...st.steps.face },
-                  { key: 'voice', title: `평소 목소리로 문장을 읽어 주세요 (${CALIB.readSec}초)`, extra: <p class="quote">“안녕하세요, 오늘 면접에 지원한 지원자입니다. 잘 부탁드립니다.”</p>, ...st.steps.voice },
+                  { key: 'voice', title: `평소 목소리로 문장을 읽어 주세요 (${CALIB.readSec}초)`, extra: <p class="quote">“{CALIB.sentence}”</p>, ...st.steps.voice },
                 ]} />
                 <CalibProgress live={live} />
               </div>
@@ -275,7 +275,7 @@ export function SetupScreen({ store, live, actions, vm: getVm }) {
       <Dialog id="setup-settings-modal" open={st.settingsOpen} onClose={actions.closeSettings} title="측정 기준 세부 설정"
         footer={<Button variant="outline" size="sm" data-close-dialog onClick={actions.closeSettings}>완료</Button>}>
         <div class="flex flex-col gap-3.5">
-          <Field label="말하기 속도 참고 범위 (음절/분)" hint="화상 면접 기본값은 260–320 음절/분이며 평가 기준이 아닙니다.">
+          <Field label="말하기 속도 참고 범위 (음절/분)" hint="듣기 좋은 속도 연구(약 300–360 음절/분)를 바탕으로, 준비 확인 때 읽은 내 속도에 맞춰 정해집니다. 평가 기준이 아닙니다.">
             <div class="number-pair">
               <input class="input num" id="rate-min" type="number" step="10" aria-label="속도 최소" value={f.rateMin} onInput={(e) => actions.setForm({ rateMin: e.currentTarget.value })} />
               <span>–</span>

@@ -1,5 +1,5 @@
 // 관찰값만 계산합니다. 점수·등급·행동 권고를 생성하지 않습니다.
-import { AUDIO } from '../config.js';
+import { AUDIO, PRESETS } from '../config.js';
 import { summarizeGaze, timedSlices } from './gaze-timeline.js';
 import { GAZE_REASON_TEXT } from './gaze-logic.js';
 import { semitoneStd } from './audio-math.js';
@@ -38,10 +38,11 @@ export function buildReview(samples, settings, elapsed) {
   const weighted=(xs,key)=>seconds(xs)?xs.reduce((a,s)=>a+s[key]*s.weight,0)/seconds(xs):null;
   const avgDeltaDb=weighted(spoken,'deltaDb');
   const volumeStdDb=avgDeltaDb==null?null:Math.sqrt(spoken.reduce((a,s)=>a+(s.deltaDb-avgDeltaDb)**2*s.weight,0)/seconds(spoken));
+  const [volMin, volMax] = [settings.volMin ?? AUDIO.okRangeDb[0], settings.volMax ?? AUDIO.okRangeDb[1]];
   const intervals = [
     ...observedSegments(gaze.slices, s => s.frontal === false ? '정면 참고 범위 밖' : null),
     ...observedSegments(gaze.slices, s => s.gazeReason ? GAZE_REASON_TEXT[s.gazeReason]??s.gazeReason : s.faceMissing ? '얼굴 검출 안 됨' : null),
-    ...observedSegments(recorded, s => !s.speaking || s.deltaDb == null ? null : s.deltaDb < AUDIO.okRangeDb[0] ? '기준 대비 음량 낮음' : s.deltaDb > AUDIO.okRangeDb[1] ? '기준 대비 음량 높음' : null),
+    ...observedSegments(recorded, s => !s.speaking || s.deltaDb == null ? null : s.deltaDb < volMin ? '기준 대비 음량 낮음' : s.deltaDb > volMax ? '기준 대비 음량 높음' : null),
     ...observedSegments(recorded, s => s.rate == null ? null : s.rate < settings.rateMin ? '속도 참고 범위 아래' : s.rate > settings.rateMax ? '속도 참고 범위 위' : null),
   ].filter(x => x.dur + 1e-8 >= 1).sort((a,b) => a.start-b.start);
   return {
@@ -157,8 +158,10 @@ function restoreImportedReview(rawText) {
   const settings = {
     presetKey: String(rawSet.presetKey || 'interview'),
     durationSec: Number.isFinite(Number(rawSet.durationSec)) ? Number(rawSet.durationSec) : 120,
-    rateMin: Number.isFinite(Number(rawSet.rateMin)) ? Number(rawSet.rateMin) : 260,
-    rateMax: Number.isFinite(Number(rawSet.rateMax)) ? Number(rawSet.rateMax) : 320,
+    rateMin: Number.isFinite(Number(rawSet.rateMin)) ? Number(rawSet.rateMin) : PRESETS.interview.rateMin,
+    rateMax: Number.isFinite(Number(rawSet.rateMax)) ? Number(rawSet.rateMax) : PRESETS.interview.rateMax,
+    ...(Number.isFinite(Number(rawSet.volMin)) && Number.isFinite(Number(rawSet.volMax)) ? { volMin: Number(rawSet.volMin), volMax: Number(rawSet.volMax) } : {}),
+    readRate: Number(rawSet.readRate) > 0 ? Number(rawSet.readRate) : null,
     gazeLimits: {
       yawDeg: Number.isFinite(Number(rawSet.gazeLimits?.yawDeg)) ? Number(rawSet.gazeLimits.yawDeg) : 15,
       pitchDeg: Number.isFinite(Number(rawSet.gazeLimits?.pitchDeg)) ? Number(rawSet.gazeLimits.pitchDeg) : 12,

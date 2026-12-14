@@ -2,6 +2,7 @@
 // 장치·보정·세대(generation) 처리는 이 컨트롤러가 소유하고, 화면은 Preact(SetupScreen)가 저장소를 구독해 그립니다.
 import { PRESETS, CALIB, GAZE, SCRIPT } from '../config.js';
 import { calibrateVoice } from '../analysis/audio-math.js';
+import { personalRateRange } from '../analysis/rate.js';
 import { createWebcamSketch } from './webcam-sketch.js';
 import { createDemoAudio, createDemoGaze, createTestAudio, createTestGaze, DEMO_CALIB } from '../sensors/demo.js';
 import { frameFeature, computeBasicCalibration, calibrationCompatible } from '../analysis/calibration.js';
@@ -79,6 +80,7 @@ function readForm() {
   rateMin = Math.max(1, Math.min(1000, rateMin)); rateMax = Math.max(rateMin, Math.min(1000, rateMax));
   return {
     presetKey: ctl.presetKey, durationSec, rateMin, rateMax, gazeLimits,
+    volMin: p.volMin, volMax: p.volMax, readRate: ctl.readRate ?? null, rateScale: ctl.rateScale ?? null,
     eyeMethod: f.eyeMethod,
     question: String(f.question ?? '').trim(),
     script: String(f.script ?? '').trim().slice(0, SCRIPT.maxChars),
@@ -243,14 +245,21 @@ async function runCalibration() {
       const r = audio.read(null);
       live.set({ micDb: r.db });
       debugLine({ db: r.db, speaking: String(r.speaking), hz: r.hz ?? 0 });
-      frames.push({ db: r.db, hz: r.hz });
+      frames.push({ db: r.db, hz: r.hz, t: now });
     });
     if (token !== generation) return;
     const v = calibrateVoice(frames, noise.length ? median(noise) : null);
     if (v) {
       ctl.calib.baseDb = v.baseDb;
       ctl.calib.baseHz = v.baseHz;
-      setStep('voice', 'done', `기준 음량 ${ctl.calib.baseDb.toFixed(0)} dB`);
+      ctl.readRate = v.readRate ?? null;
+      ctl.rateScale = v.rateScale ?? null;
+      // 읽은 속도를 쟀으면 속도 참고 범위를 유형 범위 안에서 내 속도 쪽으로 맞춥니다(세부 기준에서 고칠 수 있음).
+      const range = personalRateRange(PRESETS[ctl.presetKey] ?? PRESETS.interview, v.readRate);
+      store.set({ form: { ...store.get().form, rateMin: String(range.rateMin), rateMax: String(range.rateMax) } });
+      setStep('voice', 'done', v.readRate
+        ? `기준 음량 ${ctl.calib.baseDb.toFixed(0)} dB · 읽기 속도 약 ${Math.round(v.readRate)}음절/분 → 속도 참고 범위 ${range.rateMin}–${range.rateMax}`
+        : `기준 음량 ${ctl.calib.baseDb.toFixed(0)} dB`);
     } else {
       ctl.calib.baseDb = null;
       setStep('voice', 'fail', MSG.noVoice);
@@ -444,7 +453,7 @@ export function viewModel() {
     mic = { state: 'idle', label: testMode ? '가상 마이크' : '마이크' };
   } else {
     cam = { state: gaze ? (faceOk ? 'ok' : 'warn') : 'off', label: gaze ? (faceOk ? (ctl.calib.kind === 'precise' ? '시선 개인화됨' : `${camPrefix} 준비됨`) : '정면 인식 실패') : '카메라 없음' };
-    mic = { state: audio ? (voiceOk ? 'ok' : 'warn') : 'off', label: audio ? (voiceOk ? `${micPrefix} ${ctl.calib.baseDb.toFixed(0)} dB` : '목소리 미감지') : '마이크 없음' };
+    mic = { state: audio ? (voiceOk ? 'ok' : 'warn') : 'off', label: audio ? (voiceOk ? `${micPrefix} ${ctl.calib.baseDb.toFixed(0)} dB${ctl.readRate ? ` · 읽기 ${Math.round(ctl.readRate)}음절/분` : ''}` : '목소리 미감지') : '마이크 없음' };
   }
   const missing = [!gaze && '카메라', !audio && '마이크'].filter(Boolean);
   const startLabel = !tried ? '모니터링 시작' : missing.length ? `${missing.join('·')} 없이 모니터링 시작` : testMode ? '테스트 모드로 모니터링 시작' : '모니터링 시작';
@@ -478,6 +487,8 @@ export function enter(appRef, payload = {}) {
   const preset = PRESETS[s?.presetKey ?? 'interview'] ?? PRESETS.interview;
   ctl = {
     presetKey: s?.presetKey ?? 'interview',
+    readRate: s?.readRate ?? null,
+    rateScale: s?.rateScale ?? null,
     camDeviceId: s?.camDeviceId ?? '',
     micDeviceId: s?.micDeviceId ?? '',
     calib: EMPTY_CALIB(), basicCalib: null,

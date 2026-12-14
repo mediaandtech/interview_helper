@@ -1,11 +1,26 @@
 // 모든 임계값과 프리셋을 이 파일 한 곳에서 관리합니다.
 // 팀원은 코드를 몰라도 여기 숫자만 바꿔서 조정할 수 있습니다.
 
-/** 발표 유형별 기준값 */
+/** 발표 유형별 참고 범위 (평가 기준이 아님)
+ * 속도(음절/분, 쉼 포함):
+ * - 박경희(2010, 한국소통학회): 같은 뉴스를 300·360·420으로 들려준 실험(312명). 300에서 이해도가 가장 높고 420이 가장 나쁨.
+ * - 전은빈 외(2024, Commun Sci Disord 29(2)): 약 263·329·395 중 보통(329)의 호감도가 가장 높음.
+ * - 김국환 외(2021, 언어치료연구 30(3)): TV 뉴스 아나운서 평균 약 355.
+ * 음량(준비 때 읽은 내 목소리 대비 dB):
+ * - Pearsons 외(1977, EPA-600/1-77-025): 1m에서 대면 대화 약 55dB, 강의하는 교사 67–78dB.
+ *   여럿에게 말하는 수업 발표는 평소보다 크게, 마이크가 가까운 화상 면접은 평소 목소리 근처를 참고 범위로 둡니다.
+ */
 export const PRESETS = {
-  class:     { label: '수업 발표',   rateMin: 270, rateMax: 330 },
-  interview: { label: '화상 면접',   rateMin: 260, rateMax: 320 },
-  pitch:     { label: '피칭·공모전', rateMin: 290, rateMax: 350 },
+  class:     { label: '수업 발표',   rateMin: 290, rateMax: 340, volMin: 0,  volMax: 10 },
+  interview: { label: '화상 면접',   rateMin: 300, rateMax: 350, volMin: -4, volMax: 6 },
+  pitch:     { label: '피칭·공모전', rateMin: 310, rateMax: 360, volMin: -2, volMax: 8 },
+};
+
+/** 준비 확인 때 잰 내 읽기 속도로 속도 참고 범위를 맞출 때: 유형 범위 안에서 내 속도를 가운데에 두고 ±rateHalfWidth */
+export const PERSONAL = {
+  rateHalfWidth: 15,
+  minReadSec: 2,          // 이보다 짧게 읽으면 읽기 속도를 재지 않음
+  rateScale: [0.5, 3],    // 음절 추정값 보정 배율의 허용 범위(벗어나면 보정하지 않음)
 };
 
 /** 시선 판정 */
@@ -62,7 +77,7 @@ export const PRECISE = {
 
 /** 목소리 크기 (보정 때 잰 기준 음량 대비 dB) */
 export const AUDIO = {
-  okRangeDb: [-6, 8],
+  okRangeDb: [-6, 8],   // 유형별 음량 범위(volMin·volMax)가 없는 예전 기록에만 씀
   silenceBelowBaseDb: 18, // 기준보다 이만큼 작으면 '말 안 함'
   fftSize: 2048,
   calibAboveNoiseDb: 10, // 보정 때 주변 소음보다 이만큼 커야 목소리로 인정
@@ -114,6 +129,7 @@ export const CALIB = {
   faceSec: 5,
   gapSec: 1,   // 정면 확인이 끝나고 목소리 확인을 시작하기 전 쉬는 시간
   readSec: 6,
+  sentence: '안녕하세요, 오늘 면접에 지원한 지원자입니다. 잘 부탁드립니다.', // 글자 수(음절)를 알아 실제 읽기 속도를 잽니다
 };
 
 /** 화면 */

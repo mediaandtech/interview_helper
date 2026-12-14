@@ -126,7 +126,9 @@ function tick() {
   while (s.hzHist.length && s.hzHist[0].t < tt - PITCH.windowSec) s.hzHist.shift();
 
   const speakingSec = s.speakHist.filter((x) => x.speaking).length / UI.sampleHz;
-  const rate = audio ? s.rate.rate(tt, speakingSec) : null;
+  const rawRate = audio ? s.rate.rate(tt, speakingSec) : null;
+  // 준비 확인 때 잰 보정 배율로 음절 추정값을 실제 음절 눈금에 맞춥니다.
+  const rate = rawRate == null ? null : rawRate * (settings.rateScale ?? 1);
   const deltaDb = audio && baseDb != null && db != null ? db - baseDb : null;
 
   // 크기: 최근 1초 동안 말한 샘플의 평균 (침묵은 빼고)
@@ -334,7 +336,7 @@ export function enter(appRef) {
     settings, ui, live, actions, isDemo, scriptLines,
     gauges: {
       rate: { ...rateRange, lo: settings.rateMin, hi: settings.rateMax, left: '느림', right: '빠름' },
-      vol: { min: -UI.volumeGaugeDb, max: UI.volumeGaugeDb, lo: AUDIO.okRangeDb[0], hi: AUDIO.okRangeDb[1], left: '작음', right: '큼' },
+      vol: { min: -UI.volumeGaugeDb, max: UI.volumeGaugeDb, lo: settings.volMin ?? AUDIO.okRangeDb[0], hi: settings.volMax ?? AUDIO.okRangeDb[1], left: '작음', right: '큼' },
     },
     showMiniMap: !!settings.calib?.screenModel?.usable,
   }));

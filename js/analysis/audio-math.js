@@ -1,5 +1,6 @@
 // 마이크 신호 계산: 음량(dB), 말하는 중 여부, 음높이(F0), 높낮이 변화량
-import { AUDIO, PITCH } from '../config.js';
+import { AUDIO, PITCH, CALIB } from '../config.js';
+import { readingRate, hangulSyllables } from './rate.js';
 
 const MIN_RMS = 0.01;       // 이보다 작은 신호는 음높이를 찾지 않음
 const MIN_CORR = 0.6;       // 정규화 자기상관이 이보다 작으면 '음높이 없음'
@@ -91,7 +92,8 @@ export function calibrateVoice(frames, noiseDb) {
   const voiced = frames.filter((f) => f.db > floor);
   if (voiced.length < AUDIO.calibMinFrames) return null;
   const hzs = voiced.map((f) => f.hz).filter((h) => h);
-  return { baseDb: median(voiced.map((f) => f.db)), baseHz: hzs.length ? median(hzs) : null };
+  return { baseDb: median(voiced.map((f) => f.db)), baseHz: hzs.length ? median(hzs) : null,
+    ...(frames[0]?.t != null ? readingRate(frames, floor, hangulSyllables(CALIB.sentence)) : null) };
 }
 
 /**

@@ -1,6 +1,7 @@
 // ③ 분석 리포트 화면(Preact). 영상·타임라인을 앞에 두고 구간·메모·비교를 보조 인스펙터로 둡니다.
 // 재생 위치(t)는 좁은 live 저장소로 구독해 시계·슬라이더·설명만 다시 그립니다. <video> 는 다시 만들지 않습니다.
 import { useRef } from 'preact/hooks';
+import { PRESETS } from '../../../config.js';
 import { useStore } from '../store.js';
 import { formatClock } from '../../../util/time.js';
 import { intervalCategory } from '../../../analysis/review.js';
@@ -214,10 +215,13 @@ function Compare({ session, previous, previousId, actions }) {
 export function ReportScreen({ session, allSessions, previous, store, live, actions, describe }) {
   const st = useStore(store);
   const r = session.review;
+  const set = session.settings;
+  const signed = (v) => `${v > 0 ? '+' : ''}${v}`;
+  const volRange = set.volMin != null ? `참고 ${signed(set.volMin)}~${signed(set.volMax)} dB · ` : '';
   const kpis = [
     { label: '정면 범위 안', value: valueText(r.frontalPct, '%'), sub: `유효 시선 ${r.faceCoverageSec.toFixed(1)}초` },
-    { label: '말하기 속도', value: valueText(r.avgRate), sub: '음절/분 · 추정 평균' },
-    { label: '기준 대비 음량', value: valueText(r.avgDeltaDb, ' dB', 1), sub: `발화 ${r.speakingSec.toFixed(1)}초` },
+    { label: '말하기 속도 (음절/분)', value: valueText(r.avgRate), sub: `참고 ${set.rateMin}–${set.rateMax}${set.readRate ? ` · 읽기 ${Math.round(set.readRate)}` : ''}` },
+    { label: '기준 대비 음량', value: valueText(r.avgDeltaDb, ' dB', 1), sub: `${volRange}발화 ${r.speakingSec.toFixed(1)}초` },
     { label: '음량 변화 폭', value: valueText(r.volumeStdDb, ' dB', 1), sub: '발화 중 음량이 달라진 폭' },
     { label: '음높이 변화', value: valueText(r.pitchSt, ' 반음', 1), sub: '발화 중 분산 정도' },
   ];
@@ -245,7 +249,7 @@ export function ReportScreen({ session, allSessions, previous, store, live, acti
             <h1>{session.settings.question || '제목 없는 연습'}</h1>
           </div>
           <div class="strip-sub-row">
-            <p class="strip-date">{session.date} · 총 {formatClock(r.durationSec)}</p>
+            <p class="strip-date">{session.date} · {PRESETS[set.presetKey]?.label ?? '화상 면접'} · 총 {formatClock(r.durationSec)}{set.durationSec ? ` / 목표 ${formatClock(set.durationSec)}` : ''}</p>
             {allSessions.length > 1 ? (
               <select class="select session-switcher" id="session-switcher" aria-label="보관한 기록 전환" value={session.id}
                 onChange={(e) => actions.switchSession(e.currentTarget.value)}>
