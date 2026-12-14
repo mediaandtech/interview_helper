@@ -1,16 +1,19 @@
 // ① 3단계 연습 준비 컨트롤러: 1. 연습 설정 → 2. 장치 확인 → 3. 시선 개인화 & 시작
 // 장치·보정·세대(generation) 처리는 이 컨트롤러가 소유하고, 화면은 Preact(SetupScreen)가 저장소를 구독해 그립니다.
-import { PRESETS, CALIB, GAZE } from '../config.js';
+import { PRESETS, CALIB, GAZE, SCRIPT } from '../config.js';
 import { calibrateVoice } from '../analysis/audio-math.js';
+import { personalRateRange } from '../analysis/rate.js';
 import { createWebcamSketch } from './webcam-sketch.js';
 import { createDemoAudio, createDemoGaze, createTestAudio, createTestGaze, DEMO_CALIB } from '../sensors/demo.js';
 import { frameFeature, computeBasicCalibration, calibrationCompatible } from '../analysis/calibration.js';
 import { predictScreenGaze } from '../analysis/gaze-screen-model.js';
+import { analyzeGaze } from '../analysis/gaze-logic.js';
 import { saveGazeProfile, loadGazeProfile, clearGazeProfile, realignCalibration } from '../analysis/gaze-profile.js';
 import { showPreciseCalibration } from './precise-calibration.js';
 import { parseImportedReview } from '../analysis/review.js';
 import { debugLine } from './app.js';
 import { showToast } from './toast.js';
+import { loadSavedScript, saveScript } from '../util/script-store.js';
 import { confirmDialog } from './preact/components/Dialog.jsx';
 import { h } from 'preact';
 import { createStore } from './preact/store.js';
@@ -61,6 +64,32 @@ export function isReady() {
   return ctl.tried && faceOk && voiceOk && !ctl.running;
 }
 
+/** 사용자가 정하거나 고른 범위는 준비 확인이 덮어쓰지 않습니다. */
+const rangeLocked = () => ['custom', 'default', 'loaded'].includes(store.get().rangeSource);
+
+/** 불러올 수 있는 이전 기록 설정(최신순, 데모 제외) */
+function pastSettingsList() {
+  return (app.reviewSessions ?? []).filter((x) => !x.demo && x.settings).slice().reverse()
+    .map((x) => ({ id: String(x.id), label: `${x.settings.question || '제목 없는 연습'} · ${x.date}${x.testMode ? ' (테스트)' : ''}` }));
+}
+
+/** 저장된 설정 → 입력칸 값(원고·녹화 여부 제외 항목 포함) */
+function formFromSettings(s, preset) {
+  return {
+    question: s?.question ?? '',
+    durMin: String(Math.max(1, Math.round((s?.durationSec ?? 120) / 60))),
+    rateMin: String(s?.rateMin ?? preset.rateMin),
+    rateMax: String(s?.rateMax ?? preset.rateMax),
+    volMin: String(s?.volMin ?? preset.volMin),
+    volMax: String(s?.volMax ?? preset.volMax),
+    gazeYaw: String(s?.gazeLimits?.yawDeg ?? GAZE.yawDeg),
+    gazePitch: String(s?.gazeLimits?.pitchDeg ?? GAZE.pitchDeg),
+    eyeMethod: s?.eyeMethod ?? 'blendshape',
+    recordAnswer: s?.recordAnswer ?? false,
+    focusMode: s?.focusMode ?? false,
+  };
+}
+
 function readForm() {
   const f = store.get().form;
   const num = (v, fallback) => {
@@ -75,11 +104,16 @@ function readForm() {
   if (rateMin > rateMax) [rateMin, rateMax] = [rateMax, rateMin];
   const gazeLimits = { yawDeg: Math.min(90, Math.max(1, num(f.gazeYaw, GAZE.yawDeg))), pitchDeg: Math.min(90, Math.max(1, num(f.gazePitch, GAZE.pitchDeg))) };
   rateMin = Math.max(1, Math.min(1000, rateMin)); rateMax = Math.max(rateMin, Math.min(1000, rateMax));
+  let volMin = num(f.volMin, p.volMin), volMax = num(f.volMax, p.volMax);
+  if (volMin > volMax) [volMin, volMax] = [volMax, volMin];
+  volMin = Math.max(-30, Math.min(30, volMin)); volMax = Math.max(volMin, Math.min(30, volMax));
   return {
     presetKey: ctl.presetKey, durationSec, rateMin, rateMax, gazeLimits,
+    volMin, volMax, readRate: ctl.readRate ?? null, rateScale: ctl.rateScale ?? null,
     eyeMethod: f.eyeMethod,
     question: String(f.question ?? '').trim(),
-    promptNotes: String(f.promptNotes ?? '').trim(),
+    script: String(f.script ?? '').trim().slice(0, SCRIPT.maxChars),
+    scriptFollow: !!f.scriptFollow,
     recordAnswer: !!f.recordAnswer,
     focusMode: !!f.focusMode,
   };
@@ -197,9 +231,9 @@ async function runCalibration() {
     store.set({ calibLabel: '정면 측정 중…' });
     const features = [];
     await sleepFrames(CALIB.faceSec * 1000, (now, f) => {
-      live.set({ progress: f * 0.33 });
+      live.set({ progress: f });
       const d = gaze.detect(now);
-      ctl.landmarks = d.landmarks;
+      trackFrame(d);
       if (audio) { const db = audio.read(null).db; if (db != null) { noise.push(db); live.set({ micDb: db }); } }
       const feature = frameFeature(d); if (!feature.issue) features.push(feature);
     });
@@ -218,29 +252,45 @@ async function runCalibration() {
     setStep('face', 'fail', MSG[gazeErr] ?? MSG.error);
     if (audio) {
       store.set({ calibLabel: '주변 소음 측정 중…' });
-      await sleepFrames(CALIB.faceSec * 1000, (now, f) => { live.set({ progress: f * 0.33 }); noise.push(audio.read(null).db); });
+      await sleepFrames(CALIB.faceSec * 1000, (now, f) => { live.set({ progress: f }); noise.push(audio.read(null).db); });
     }
   }
 
   if (token !== generation) return;
+  // 정면 확인 직후 바로 목소리 확인으로 넘어가지 않도록 잠깐 쉬어 갑니다.
+  if (gaze && audio && CALIB.gapSec > 0) {
+    store.set({ calibLabel: '잠시 후 목소리 확인…' });
+    await sleepFrames(CALIB.gapSec * 1000, (now) => { trackFrame(gaze.detect(now)); });
+    if (token !== generation) return;
+  }
   if (audio) {
     setStep('voice', 'active', '');
+    live.set({ progress: 0 }); // 목소리 확인은 진행 막대를 처음부터 다시 채웁니다
     store.set({ calibLabel: '문장을 읽어 주세요…' });
     const frames = [];
     await sleepFrames(CALIB.readSec * 1000, (now, f) => {
-      live.set({ progress: 0.33 + f * 0.67 });
-      if (gaze) ctl.landmarks = gaze.detect(now).landmarks;
+      live.set({ progress: f });
+      if (gaze) trackFrame(gaze.detect(now));
       const r = audio.read(null);
       live.set({ micDb: r.db });
       debugLine({ db: r.db, speaking: String(r.speaking), hz: r.hz ?? 0 });
-      frames.push({ db: r.db, hz: r.hz });
+      frames.push({ db: r.db, hz: r.hz, t: now });
     });
     if (token !== generation) return;
     const v = calibrateVoice(frames, noise.length ? median(noise) : null);
     if (v) {
       ctl.calib.baseDb = v.baseDb;
       ctl.calib.baseHz = v.baseHz;
-      setStep('voice', 'done', `기준 음량 ${ctl.calib.baseDb.toFixed(0)} dB`);
+      ctl.readRate = v.readRate ?? null;
+      ctl.rateScale = v.rateScale ?? null;
+      // 읽은 속도를 쟀으면 속도 참고 범위를 유형 범위 안에서 내 속도 쪽으로 맞춥니다(세부 기준에서 고칠 수 있음).
+      store.set({ voiceInfo: { baseDb: v.baseDb, readRate: ctl.readRate } });
+      const locked = rangeLocked();
+      if (!locked) actions.useVoiceRanges();
+      const f = store.get().form;
+      setStep('voice', 'done', v.readRate
+        ? `기준 음량 ${ctl.calib.baseDb.toFixed(0)} dB · 읽기 속도 약 ${Math.round(v.readRate)}음절/분 → 속도 참고 범위 ${f.rateMin}–${f.rateMax}${locked ? ' (정해 둔 범위 유지)' : ''}`
+        : `기준 음량 ${ctl.calib.baseDb.toFixed(0)} dB`);
     } else {
       ctl.calib.baseDb = null;
       setStep('voice', 'fail', MSG.noVoice);
@@ -283,7 +333,7 @@ async function runPrecise() {
   const oldBase = ctl.calib;
   app.sensors.gaze.setBase?.(null);
   try {
-    const result = await showPreciseCalibration(app.sensors.gaze, { signal: controller.signal, onFrame: (d) => { ctl.landmarks = d.landmarks; } });
+    const result = await showPreciseCalibration(app.sensors.gaze, { signal: controller.signal, onFrame: (d) => { trackFrame(d); } });
     if (token !== generation) return;
     const usablePartial = result.calib?.quality === 'partial' && result.calib?.screenModel?.usable;
     if (result.cancelled) setPreciseStatus('정밀 보정을 취소했습니다. 이전 기준을 유지합니다.');
@@ -315,7 +365,7 @@ function toggleTestMode() {
   if (ctl.running) { cancelOpening(); ctl.running = false; }
   for (const k of ['audio', 'gaze']) { app.sensors[k]?.stop?.(); app.sensors[k] = null; }
   ctl.tried = false;
-  ctl.landmarks = null;
+  ctl.landmarks = null; ctl.view = null;
   ctl.calib = EMPTY_CALIB();
   ctl.basicCalib = null;
   live.set({ progress: 0, micDb: null });
@@ -353,7 +403,7 @@ function changeDevice(kind, deviceId) {
     ctl.calib.baseDb = null;
   }
   ctl.tried = false;
-  ctl.landmarks = null;
+  ctl.landmarks = null; ctl.view = null;
   refresh({ camDeviceId: ctl.camDeviceId, micDeviceId: ctl.micDeviceId });
   runCalibration();
 }
@@ -402,7 +452,36 @@ function clearPrecise() {
 
 /** 뷰가 쓰는 동작 묶음 */
 const actions = {
-  setForm: (patch) => store.set({ form: { ...store.get().form, ...patch } }),
+  setForm: (patch) => {
+    store.set({ form: { ...store.get().form, ...patch } });
+    if ('script' in patch) saveScript(patch.script);
+  },
+  /** 범위를 직접 고침: 이후 준비 확인이 범위를 덮어쓰지 않습니다. */
+  setRange: (patch) => { store.set({ rangeSource: 'custom' }); actions.setForm(patch); },
+  /** 준비 확인 때 잰 내 목소리 기준(속도는 유형 범위 안에서 내 읽기 속도 쪽, 음량은 유형 범위). 읽기 속도가 없으면 기본값과 같음. */
+  useVoiceRanges: () => {
+    const p = PRESETS[ctl.presetKey] ?? PRESETS.interview;
+    const r = personalRateRange(p, ctl.readRate);
+    store.set({ rangeSource: ctl.readRate ? 'voice' : 'preset' });
+    actions.setForm({ rateMin: String(r.rateMin), rateMax: String(r.rateMax), volMin: String(p.volMin), volMax: String(p.volMax) });
+  },
+  /** 연구 기반 기본값(유형 범위 그대로). 고른 뒤에는 준비 확인을 다시 해도 바꾸지 않습니다. */
+  useDefaultRanges: () => {
+    const p = PRESETS[ctl.presetKey] ?? PRESETS.interview;
+    store.set({ rangeSource: 'default' });
+    actions.setForm({ rateMin: String(p.rateMin), rateMax: String(p.rateMax), volMin: String(p.volMin), volMax: String(p.volMax) });
+  },
+  loadPrevious: (id) => {
+    const s = (app.reviewSessions ?? []).find((x) => String(x.id) === String(id))?.settings;
+    if (!s) return;
+    const p = PRESETS[s.presetKey] ?? PRESETS.interview;
+    ctl.presetKey = PRESETS[s.presetKey] ? s.presetKey : 'interview';
+    ctl.readRate = s.readRate ?? null;
+    ctl.rateScale = s.rateScale ?? null;
+    store.set({ formRev: store.get().formRev + 1, rangeSource: 'loaded' }); // 비제어 입력칸(질문)을 새 값으로 다시 그립니다
+    actions.setForm(formFromSettings(s, p));
+    showToast('이전 기록의 설정을 불러왔습니다. 준비 확인을 다시 해도 속도·음량 범위는 그대로 둡니다.', 3200);
+  },
   goStep: setWizardStep,
   runCalibration, runPrecise, clearPrecise, startMonitoring, startQuickTest, toggleTestMode,
   changeDevice, importJson, setSaveProfile, deleteProfile,
@@ -431,7 +510,7 @@ export function viewModel() {
     mic = { state: 'idle', label: testMode ? '가상 마이크' : '마이크' };
   } else {
     cam = { state: gaze ? (faceOk ? 'ok' : 'warn') : 'off', label: gaze ? (faceOk ? (ctl.calib.kind === 'precise' ? '시선 개인화됨' : `${camPrefix} 준비됨`) : '정면 인식 실패') : '카메라 없음' };
-    mic = { state: audio ? (voiceOk ? 'ok' : 'warn') : 'off', label: audio ? (voiceOk ? `${micPrefix} ${ctl.calib.baseDb.toFixed(0)} dB` : '목소리 미감지') : '마이크 없음' };
+    mic = { state: audio ? (voiceOk ? 'ok' : 'warn') : 'off', label: audio ? (voiceOk ? `${micPrefix} ${ctl.calib.baseDb.toFixed(0)} dB${ctl.readRate ? ` · 읽기 ${Math.round(ctl.readRate)}음절/분` : ''}` : '목소리 미감지') : '마이크 없음' };
   }
   const missing = [!gaze && '카메라', !audio && '마이크'].filter(Boolean);
   const startLabel = !tried ? '모니터링 시작' : missing.length ? `${missing.join('·')} 없이 모니터링 시작` : testMode ? '테스트 모드로 모니터링 시작' : '모니터링 시작';
@@ -465,6 +544,8 @@ export function enter(appRef, payload = {}) {
   const preset = PRESETS[s?.presetKey ?? 'interview'] ?? PRESETS.interview;
   ctl = {
     presetKey: s?.presetKey ?? 'interview',
+    readRate: s?.readRate ?? null,
+    rateScale: s?.rateScale ?? null,
     camDeviceId: s?.camDeviceId ?? '',
     micDeviceId: s?.micDeviceId ?? '',
     calib: EMPTY_CALIB(), basicCalib: null,
@@ -482,17 +563,14 @@ export function enter(appRef, payload = {}) {
     wizardStep: initialStep,
     testMode: !!app.testMode,
     recentQuestions,
+    formRev: 0,
+    rangeSource: 'preset', // preset(처음 값) · voice(내 목소리 기준) · default(기본값 선택) · custom(직접 수정) · loaded(이전 기록)
+    voiceInfo: null,       // 준비 확인 결과 { baseDb, readRate }
+    pastSettings: pastSettingsList(),
     form: {
-      question: s?.question ?? '',
-      promptNotes: s?.promptNotes ?? '',
-      durMin: String(Math.max(1, Math.round((s?.durationSec ?? 120) / 60))),
-      rateMin: String(s?.rateMin ?? preset.rateMin),
-      rateMax: String(s?.rateMax ?? preset.rateMax),
-      gazeYaw: String(s?.gazeLimits?.yawDeg ?? GAZE.yawDeg),
-      gazePitch: String(s?.gazeLimits?.pitchDeg ?? GAZE.pitchDeg),
-      eyeMethod: s?.eyeMethod ?? 'blendshape',
-      recordAnswer: s?.recordAnswer ?? false,
-      focusMode: s?.focusMode ?? false,
+      ...formFromSettings(s, preset),
+      script: s?.script ?? loadSavedScript(), // 새로고침 뒤에도 이 브라우저에 저장한 원고를 불러옴
+      scriptFollow: s?.scriptFollow ?? true, // 기본 켬(원고를 넣었을 때만 동작, 음성이 브라우저 음성 인식 서버로 전송됨)
     },
     steps: IDLE_STEPS(),
     calibBusy: false,
@@ -507,6 +585,9 @@ export function enter(appRef, payload = {}) {
     privacyOpen: false,
   });
   live = createStore({ progress: 0, micDb: null, verify: null });
+  // 첫 화면이 열릴 때 저장된 기록을 아직 읽는 중일 수 있어, 다 읽으면 목록을 채웁니다.
+  const ownStore = store;
+  app.sessionsReady?.then(() => ownStore.set({ pastSettings: pastSettingsList() }));
 
   unmountMain = mountScreen(root, h(SetupScreen, { store, live, actions, vm: viewModel }));
   unmountActions = mountScreen(document.getElementById('topbar-right'), h(SetupActions, { store, actions }));
@@ -535,7 +616,7 @@ export function enter(appRef, payload = {}) {
       if (a && step === 2) live.set({ micDb: a.read(null).db });
       if (g) {
         const d = g.detect(performance.now());
-        ctl.landmarks = d.landmarks;
+        trackFrame(d);
         if (step === 3 && ctl.calib.screenModel?.usable) {
           live.set({ verify: { screen: d.face ? predictScreenGaze(d.face, ctl.calib) : null } });
         }
@@ -544,6 +625,7 @@ export function enter(appRef, payload = {}) {
     return {
       video: g?.video ?? null,
       landmarks: ctl.landmarks,
+      head: ctl.view?.head, eye: ctl.view?.eye,
       status: 'idle',
       neutral: true,
       dir: 'front',
@@ -551,6 +633,12 @@ export function enter(appRef, payload = {}) {
       demoHint: g?.testMode ? '테스트 모드 · 가상 카메라로 동작 중입니다' : undefined,
     };
   });
+}
+
+/** 미리보기용: 얼굴 점과 함께 고개·눈 방향 판정을 기억해 방향 표시판으로 보여 줍니다(보정 전에는 카메라 정면 기준). */
+function trackFrame(d) {
+  ctl.landmarks = d?.landmarks ?? null;
+  ctl.view = d?.face ? analyzeGaze(d.face, ctl.calib) : null;
 }
 
 export function leave(next) {

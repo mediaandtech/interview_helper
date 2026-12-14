@@ -1,7 +1,7 @@
 // 상태 카탈로그: 실제 앱이 쓰는 Preact 공통 컴포넌트를 정상·비활성·진행 중·오류·빈 상태로 보여 줍니다.
 import { render } from 'preact';
 import { useState } from 'preact/hooks';
-import { THEME, SERIES_COLORS } from '../../config.js';
+import { THEME, SERIES_COLORS, CALIB } from '../../config.js';
 import {
   Button, IconButton, Field, Switch, Segmented, Card, Badge, DeviceChip, KpiPill, InfoRow, EmptyState, DataTable,
   Tabs, Dialog, confirmDialog, Gauge, Progress, MiniGazeMap, MetricCard, Checklist,
@@ -150,8 +150,8 @@ function Catalog() {
           <div class="sg-col">
             <Progress value={0.62} label="남은 시간 진행" />
             <Checklist items={[
-              { key: 'face', title: '카메라 렌즈를 정면으로 바라보세요 (2초)', state: 'done', hint: '정면 위치를 기록했어요.' },
-              { key: 'voice', title: '평소 목소리로 문장을 읽어 주세요 (4초)', state: 'fail', hint: '목소리가 잘 들리지 않았어요. 조금 더 크게 다시 읽어 주세요.' },
+              { key: 'face', title: `카메라 렌즈를 정면으로 바라보세요 (${CALIB.faceSec}초)`, state: 'done', hint: '정면 위치를 기록했어요.' },
+              { key: 'voice', title: `평소 목소리로 문장을 읽어 주세요 (${CALIB.readSec}초)`, state: 'fail', hint: '목소리가 잘 들리지 않았어요. 조금 더 크게 다시 읽어 주세요.' },
             ]} />
           </div>
         </div>

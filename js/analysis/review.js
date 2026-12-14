@@ -1,5 +1,5 @@
 // 관찰값만 계산합니다. 점수·등급·행동 권고를 생성하지 않습니다.
-import { AUDIO } from '../config.js';
+import { AUDIO, PRESETS, REVIEW } from '../config.js';
 import { summarizeGaze, timedSlices } from './gaze-timeline.js';
 import { GAZE_REASON_TEXT } from './gaze-logic.js';
 import { semitoneStd } from './audio-math.js';
@@ -28,6 +28,27 @@ export function observedSegments(samples, classify) {
   return out;
 }
 
+/** 참고 범위와 비교한 단계: farBelow · slightBelow · in · slightAbove · farAbove (범위 끝에서 slight 까지는 '조금'). */
+export function rangeLevel(v, lo, hi, slight) {
+  if (v < lo) return v < lo - slight ? 'farBelow' : 'slightBelow';
+  if (v > hi) return v > hi + slight ? 'farAbove' : 'slightAbove';
+  return 'in';
+}
+
+/** 참고 범위 기준 시간 나눔(초). belowSec·aboveSec 는 조금+많이 합계. */
+export function rangeShare(slices, key, lo, hi, slight) {
+  const out = { totalSec: 0, inSec: 0, slightBelowSec: 0, farBelowSec: 0, slightAboveSec: 0, farAboveSec: 0 };
+  for (const s of slices) {
+    out.totalSec += s.weight;
+    out[`${rangeLevel(s[key], lo, hi, slight)}Sec`] += s.weight;
+  }
+  return { ...out, belowSec: out.slightBelowSec + out.farBelowSec, aboveSec: out.slightAboveSec + out.farAboveSec };
+}
+
+const LEVEL_WORD = { rate: { slightBelow: '조금 느림', farBelow: '많이 느림', slightAbove: '조금 빠름', farAbove: '많이 빠름' },
+  volume: { slightBelow: '조금 작음', farBelow: '많이 작음', slightAbove: '조금 큼', farAbove: '많이 큼' } };
+export const levelWord = (kind, level) => LEVEL_WORD[kind][level] ?? '범위 안';
+
 export function buildReview(samples, settings, elapsed) {
   const durationSec = Math.max(0, elapsed ?? (samples.at(-1)?.t ?? 0) + (samples.length ? 0.1 : 0));
   const gaze=summarizeGaze(samples,durationSec);
@@ -38,19 +59,25 @@ export function buildReview(samples, settings, elapsed) {
   const weighted=(xs,key)=>seconds(xs)?xs.reduce((a,s)=>a+s[key]*s.weight,0)/seconds(xs):null;
   const avgDeltaDb=weighted(spoken,'deltaDb');
   const volumeStdDb=avgDeltaDb==null?null:Math.sqrt(spoken.reduce((a,s)=>a+(s.deltaDb-avgDeltaDb)**2*s.weight,0)/seconds(spoken));
+  const [volMin, volMax] = [settings.volMin ?? AUDIO.okRangeDb[0], settings.volMax ?? AUDIO.okRangeDb[1]];
   const intervals = [
     ...observedSegments(gaze.slices, s => s.frontal === false ? '정면 참고 범위 밖' : null),
     ...observedSegments(gaze.slices, s => s.gazeReason ? GAZE_REASON_TEXT[s.gazeReason]??s.gazeReason : s.faceMissing ? '얼굴 검출 안 됨' : null),
-    ...observedSegments(recorded, s => !s.speaking || s.deltaDb == null ? null : s.deltaDb < AUDIO.okRangeDb[0] ? '기준 대비 음량 낮음' : s.deltaDb > AUDIO.okRangeDb[1] ? '기준 대비 음량 높음' : null),
-    ...observedSegments(recorded, s => s.rate == null ? null : s.rate < settings.rateMin ? '속도 참고 범위 아래' : s.rate > settings.rateMax ? '속도 참고 범위 위' : null),
+    ...observedSegments(recorded, s => { if (!s.speaking || s.deltaDb == null) return null; const l = rangeLevel(s.deltaDb, volMin, volMax, REVIEW.slightDb); return l === 'in' ? null : `음량 ${levelWord('volume', l)}`; }),
+    ...observedSegments(recorded, s => { if (s.rate == null) return null; const l = rangeLevel(s.rate, settings.rateMin, settings.rateMax, REVIEW.slightRate); return l === 'in' ? null : `속도 ${levelWord('rate', l)}`; }),
   ].filter(x => x.dur + 1e-8 >= 1).sort((a,b) => a.start-b.start);
   return {
+    reviewVersion: REVIEW.reviewVersion,
     durationSec, intervals,
     frontalPct:gaze.frontalPct,
     gazeTimeline:gaze.slices, gazeUnknownSec:gaze.unknownSec, gazeReasons:gaze.reasons, gazeComparison:gaze.comparison,
     gazeZones:gaze.zones, avgIrisDist:gaze.avgIrisDist,
     avgRate:weighted(rates,'rate'),
     avgDeltaDb, volumeStdDb,
+    ranges: {
+      rate: { lo: settings.rateMin, hi: settings.rateMax, ...rangeShare(rates, 'rate', settings.rateMin, settings.rateMax, REVIEW.slightRate) },
+      volume: { lo: volMin, hi: volMax, ...rangeShare(spoken, 'deltaDb', volMin, volMax, REVIEW.slightDb) },
+    },
     pitchSt: semitoneStd(samples.filter(s=>s.speaking && s.hz).map(s=>s.hz)),
     faceCoverageSec:gaze.validSec,
     rateCoverageSec:seconds(rates),
@@ -157,15 +184,16 @@ function restoreImportedReview(rawText) {
   const settings = {
     presetKey: String(rawSet.presetKey || 'interview'),
     durationSec: Number.isFinite(Number(rawSet.durationSec)) ? Number(rawSet.durationSec) : 120,
-    rateMin: Number.isFinite(Number(rawSet.rateMin)) ? Number(rawSet.rateMin) : 260,
-    rateMax: Number.isFinite(Number(rawSet.rateMax)) ? Number(rawSet.rateMax) : 320,
+    rateMin: Number.isFinite(Number(rawSet.rateMin)) ? Number(rawSet.rateMin) : PRESETS.interview.rateMin,
+    rateMax: Number.isFinite(Number(rawSet.rateMax)) ? Number(rawSet.rateMax) : PRESETS.interview.rateMax,
+    ...(Number.isFinite(Number(rawSet.volMin)) && Number.isFinite(Number(rawSet.volMax)) ? { volMin: Number(rawSet.volMin), volMax: Number(rawSet.volMax) } : {}),
+    readRate: Number(rawSet.readRate) > 0 ? Number(rawSet.readRate) : null,
     gazeLimits: {
       yawDeg: Number.isFinite(Number(rawSet.gazeLimits?.yawDeg)) ? Number(rawSet.gazeLimits.yawDeg) : 15,
       pitchDeg: Number.isFinite(Number(rawSet.gazeLimits?.pitchDeg)) ? Number(rawSet.gazeLimits.pitchDeg) : 12,
     },
     eyeMethod: rawSet.eyeMethod === 'iris' ? 'iris' : 'blendshape',
     question: String(rawSet.question ?? '').slice(0, 1000),
-    promptNotes: String(rawSet.promptNotes ?? '').slice(0, 500),
     recordAnswer: !!rawSet.recordAnswer,
     focusMode: !!rawSet.focusMode,
     calib: cleanCalib(rawSet.calib),

@@ -16,6 +16,8 @@ import { MAX_HOLD_SEC } from '../analysis/gaze-timeline.js';
 import { createRecorder } from '../recorder.js';
 import { startRecording } from '../media-recorder.js';
 import { demoScene } from '../sensors/demo.js';
+import { splitScript, createScriptFollower } from '../analysis/script-follow.js';
+import { createSpeechListener } from '../sensors/speech.js';
 import { createWebcamSketch } from './webcam-sketch.js';
 import { createSparkline } from './sparkline-sketch.js';
 import { showToast } from './toast.js';
@@ -29,7 +31,18 @@ const TICK_MS = 1000 / UI.sampleHz;
 const GAZE_MIN_MS = 1000 / 30;
 const WAIT = '측정 대기';
 
-let app, root, raf, s, keyHandler, ui, live, unmount;
+let app, root, raf, s, keyHandler, visibilityHandler, ui, live, unmount;
+let script = null; // 원고 자막: { lines, follower, listener }
+
+/** 원고 자막 줄 이동(목소리 또는 키보드) */
+function setScriptIndex(index) {
+  if (!script || !ui) return;
+  if (ui.get().scriptIndex !== index) ui.set({ scriptIndex: index });
+}
+
+function stopScript() {
+  script?.listener?.stop();
+}
 
 function newState(settings) {
   return {
@@ -113,7 +126,9 @@ function tick() {
   while (s.hzHist.length && s.hzHist[0].t < tt - PITCH.windowSec) s.hzHist.shift();
 
   const speakingSec = s.speakHist.filter((x) => x.speaking).length / UI.sampleHz;
-  const rate = audio ? s.rate.rate(tt, speakingSec) : null;
+  const rawRate = audio ? s.rate.rate(tt, speakingSec) : null;
+  // 준비 확인 때 잰 보정 배율로 음절 추정값을 실제 음절 눈금에 맞춥니다.
+  const rate = rawRate == null ? null : rawRate * (settings.rateScale ?? 1);
   const deltaDb = audio && baseDb != null && db != null ? db - baseDb : null;
 
   // 크기: 최근 1초 동안 말한 샘플의 평균 (침묵은 빼고)
@@ -234,6 +249,7 @@ async function finish() {
   const total = s.phase === 'live' ? t() : 0;
   session.phase = 'done';
   cancelAnimationFrame(raf);
+  stopScript();
   ui.set({ phase: 'done', recordState: '기록을 정리하는 중…' });
   const media = await (session.recording?.stop() ?? Promise.resolve({ blob: null, message: '녹화가 시작되지 않았습니다.' }));
   if (s !== session) return;
@@ -258,13 +274,12 @@ function markMoment() {
   }
   const at = Math.max(0, t());
   s.liveMarkers.push({ t: at, text: '답변 중 표시한 시점' });
-  ui.set({ markCount: s.liveMarkers.length });
+  ui.set({ markCount: s.liveMarkers.filter((m) => !m.auto).length });
   showToast(`${formatClock(at)} 시점을 표시했습니다.`, 1800);
 }
 
 const actions = {
   toggleMetrics() { ui.set({ focusMode: !ui.get().focusMode }); resizeSketches(); },
-  togglePrompt() { ui.set({ promptCollapsed: !ui.get().promptCollapsed }); },
   markMoment,
   finish,
   restart() {
@@ -291,19 +306,37 @@ export function enter(appRef) {
   const isDemo = !!(app.sensors.audio?.demo || app.sensors.gaze?.demo);
   ui = createStore({
     phase: 'countdown', countdown: String(UI.countdownSec), recordState: '3초 카운트다운 후 시작', recording: false,
-    focusMode: !!settings.focusMode, promptCollapsed: false, markCount: 0,
+    focusMode: !!settings.focusMode, markCount: 0,
+    scriptIndex: 0, scriptStatus: '', scriptError: false,
   });
   live = createStore({
     ...metricsSnapshot({ tt: 0, rate: null, volDelta: null, st: null }, settings, !!app.sensors.audio),
     gaze: { pillText: '측정 대기', cum: '누적 —', parts: null },
     demoScene: '',
   });
+  const scriptLines = splitScript(settings.script);
+  script = scriptLines.length ? { lines: scriptLines, follower: createScriptFollower(scriptLines), listener: null } : null;
+  const isTest = !!app.sensors.audio?.testMode || !!app.sensors.gaze?.testMode;
+  const isDemoSensors = !!(app.sensors.audio?.demo || app.sensors.gaze?.demo);
+  // 테스트·데모 모드는 카메라·마이크 없이 흐름만 확인하므로 실제 마이크와 외부 음성 인식을 켜지 않습니다.
+  const voiceFollow = !!settings.scriptFollow && !isTest && !isDemoSensors;
+  if (script && voiceFollow) {
+    const mine = script;
+    mine.listener = createSpeechListener({
+      // 준비 화면에서 고른 마이크(측정·녹음과 같은 마이크)로 인식합니다.
+      getTrack: () => app.sensors.audio?.stream?.getAudioTracks?.()[0],
+      onText: (text) => { if (script === mine && mine.follower.hear(text)) setScriptIndex(mine.follower.index); },
+      onStatus: ({ state, text }) => { if (script === mine && ui) ui.set({ scriptStatus: state === 'off' ? '' : text, scriptError: state === 'error' }); },
+    });
+  } else if (script && settings.scriptFollow) {
+    ui.set({ scriptStatus: '테스트 모드에서는 음성 인식을 켜지 않습니다' });
+  }
   const rateRange = rateGaugeRange(settings);
   unmount = mountScreen(root, h(PracticeScreen, {
-    settings, ui, live, actions, isDemo,
+    settings, ui, live, actions, isDemo, scriptLines,
     gauges: {
       rate: { ...rateRange, lo: settings.rateMin, hi: settings.rateMax, left: '느림', right: '빠름' },
-      vol: { min: -UI.volumeGaugeDb, max: UI.volumeGaugeDb, lo: AUDIO.okRangeDb[0], hi: AUDIO.okRangeDb[1], left: '작음', right: '큼' },
+      vol: { min: -UI.volumeGaugeDb, max: UI.volumeGaugeDb, lo: settings.volMin ?? AUDIO.okRangeDb[0], hi: settings.volMax ?? AUDIO.okRangeDb[1], left: '작음', right: '큼' },
     },
     showMiniMap: !!settings.calib?.screenModel?.usable,
   }));
@@ -325,14 +358,32 @@ export function enter(appRef) {
     } else if ((e.key === 'm' || e.key === 'M') && !e.metaKey && !e.ctrlKey && !e.altKey) {
       e.preventDefault();
       markMoment();
+    } else if (script && !e.metaKey && !e.ctrlKey && !e.altKey && !e.target?.closest?.('input, textarea, select')) {
+      // 원고 자막: →/PageDown 다음 줄, ←/PageUp 이전 줄 (발표용 리모컨도 PageDown/PageUp 을 보냅니다)
+      const delta = e.key === 'ArrowRight' || e.key === 'PageDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'PageUp' ? -1 : 0;
+      if (delta) { e.preventDefault(); setScriptIndex(script.follower.step(delta)); }
     }
   };
   window.addEventListener('keydown', keyHandler);
+  // 탭이 가려지면 브라우저가 화면 갱신을 멈춰 측정도 멈춥니다(녹화·시간은 계속). 그 구간을 리포트에 남깁니다.
+  visibilityHandler = () => {
+    if (!s || s.phase !== 'live') return;
+    if (document.hidden) { s.hiddenAt = t(); return; }
+    if (s.hiddenAt == null) return;
+    const from = s.hiddenAt, sec = t() - from;
+    s.hiddenAt = null;
+    if (sec < 1) return;
+    s.liveMarkers.push({ t: Math.max(0, from), text: `다른 탭·창에 있어 측정이 멈춘 구간 (${Math.round(sec)}초)`, auto: true });
+    showToast(`다른 탭에 있던 ${Math.round(sec)}초 동안 측정이 멈췄습니다. 리포트 메모에 표시해 둡니다.`, 3200);
+  };
+  document.addEventListener('visibilitychange', visibilityHandler);
 
   s.sketches.push(createWebcamSketch(root.querySelector('#cam-canvas'), () => ({
     video: app.sensors.gaze?.video ?? null,
     landmarks: s.landmarks,
-    status: 'idle', neutral: true, hideOverlay: !!ui?.get().focusMode,
+    // 집중 모드는 얼굴 위 점을 숨기고 카메라 화면만 보여 줍니다. 카메라 영상이 없는 테스트·데모 모드는
+    // 점으로 그린 가상 얼굴이 화면의 전부라 숨기면 검은 화면만 남으므로 그대로 보여 줍니다.
+    status: 'idle', neutral: true, hideOverlay: !!ui?.get().focusMode && !!app.sensors.gaze?.video,
     head: s.gazeView?.head, eye: s.gazeView?.eye,
     grid: app.debug ? (s.gazeView?.grid ?? null) : undefined,
     demo: !!app.sensors.gaze?.demo,
@@ -342,12 +393,15 @@ export function enter(appRef) {
     refHz: s.settings.calib.baseHz,
   })));
 
+  script?.listener?.start();
   raf = requestAnimationFrame(loop);
 }
 
 export function leave() {
   cancelAnimationFrame(raf);
   window.removeEventListener('keydown', keyHandler);
+  document.removeEventListener('visibilitychange', visibilityHandler);
+  stopScript(); script = null;
   s?.recording?.stop();
   s?.sketches.forEach((sk) => sk.remove());
   unmount?.(); unmount = null;

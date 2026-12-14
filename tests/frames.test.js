@@ -22,7 +22,7 @@ test('summarizeFrames: empty', () => {
 test('calibrateVoice ignores frames near the noise floor', () => {
   const noise = Array.from({ length: 60 }, () => ({ db: -47, hz: null }));
   const voice = Array.from({ length: 60 }, (_, i) => ({ db: -30 + (i % 3), hz: 180 }));
-  assert.deepEqual(calibrateVoice([...noise, ...voice], -48), { baseDb: -29, baseHz: 180 });
+  assert.deepEqual(calibrateVoice([...noise, ...voice], -48), { baseDb: -29, baseHz: 180 }); // 시각(t) 없는 프레임은 읽기 속도를 재지 않음
 });
 
 test('calibrateVoice returns null when only noise was heard', () => {

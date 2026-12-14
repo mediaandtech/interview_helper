@@ -1,10 +1,11 @@
 // 데모 모드: 실제 센서와 같은 모양의 가상 데이터를 만듭니다.
 // 카메라·마이크 없이도 정면/이탈, 작음/큼, 느림/빠름, 단조, 쉬는 중을 모두 보여 줄 수 있습니다.
 import { isSpeaking } from '../analysis/audio-math.js';
+import { CALIB } from '../config.js';
 
 /** 시나리오(반복). sec 동안 해당 상태를 보여 줍니다. */
 export const DEMO_SCENES = [
-  { name: 'normal',    sec: 8, label: '정상 발표' },
+  { name: 'normal',    sec: 8, label: '정상 답변' },
   { name: 'lookDown',  sec: 6, label: '원고 보기(고개 숙임)', pitch: -22 },
   { name: 'quiet',     sec: 7, label: '목소리 작아짐', level: -11 },
   { name: 'fast',      sec: 12, label: '말이 빨라짐', rate: 6.8 },
@@ -86,6 +87,19 @@ function project([u, v, z], yaw, pitch) {
 }
 
 /**
+ * 화면(좌우 반전된 미리보기) 기준 방향. 가상 얼굴은 점 대신 방향 표시판으로 그리므로(webcam-sketch)
+ * landmarks 배열에 붙여 함께 넘깁니다. x·y는 오른쪽·아래가 +.
+ *   head: 고개가 향한 쪽(sin 각도), eye: 눈동자가 움직인 쪽(-1~1)
+ */
+function demoPose(yaw, pitch, eye) {
+  const r = Math.PI / 180;
+  return {
+    head: { x: Math.sin(yaw * r), y: -Math.sin(pitch * r) },
+    eye: { x: (eye.right || 0) - (eye.left || 0), y: (eye.down || 0) - (eye.up || 0) },
+  };
+}
+
+/**
  * 카메라 대신 쓰는 가상 얼굴. initGaze()와 같은 모양 + reset(originMs)
  */
 export function createDemoGaze(clock = () => performance.now(), originMs = 0) {
@@ -106,6 +120,7 @@ export function createDemoGaze(clock = () => performance.now(), originMs = 0) {
       lm[1] = project(NOSE_TIP, yr, pr);
       const shift = [(eye.right - eye.left) * 0.09, (eye.up - eye.down) * 0.05, 0];
       for (const [i, p] of Object.entries(IRIS)) lm[i] = project([p[0] + shift[0], p[1] + shift[1], p[2]], yr, pr);
+      lm.pose = demoPose(yaw, pitch, eye);
       return { t: clock(), fresh: true, ageMs: 0, face: { yaw, pitch, eye }, landmarks: lm, quality: { reason: null, eyes: { L: 'ok', R: 'ok' } } };
     },
     setBase() {},
@@ -115,8 +130,8 @@ export function createDemoGaze(clock = () => performance.now(), originMs = 0) {
 
 /**
  * 테스트 모드용 가상 오디오.
- * - 보정(calibration): 초반 2초(정면·소음 측정 구간)는 조용한 실내 소음(-55 dB),
- *   이후 4초(문장 읽기 구간)는 또렷한 목소리(-25 dB, 180 Hz)를 출력해 calibrateVoice 를 통과합니다.
+ * - 보정(calibration): 초반 CALIB.faceSec 초(정면·소음 측정 구간)는 조용한 실내 소음(-55 dB),
+ *   이후(문장 읽기 구간)는 또렷한 목소리(-25 dB, 180 Hz)를 출력해 calibrateVoice 를 통과합니다.
  * - 연습 시작(reset 호출 후): DEMO_SCENES 시나리오를 재생합니다.
  */
 export function createTestAudio(clock = () => performance.now()) {
@@ -138,7 +153,7 @@ export function createTestAudio(clock = () => performance.now()) {
     read(baseDb) {
       if (practiceOrigin != null) return demoAudio.read(baseDb);
       const elapsedSec = (clock() - calibOrigin) / 1000;
-      if (elapsedSec < 2.05) {
+      if (elapsedSec < CALIB.faceSec + 0.05) {
         return { db: -55 + Math.sin(elapsedSec * 7), speaking: false, hz: null };
       }
       const base = baseDb ?? DEMO_CALIB.baseDb;
@@ -194,6 +209,7 @@ export function createTestGaze(clock = () => performance.now()) {
     lm[1] = project(NOSE_TIP, yr, pr);
     const shift = [(blend.right - blend.left) * 0.09, (blend.up - blend.down) * 0.05, 0];
     for (const [i, p] of Object.entries(IRIS)) lm[i] = project([p[0] + shift[0], p[1] + shift[1], p[2]], yr, pr);
+    lm.pose = demoPose(yaw, pitch, blend);
     const frameIndex = Math.floor(now / 33);
     const fresh = frameIndex !== lastFrameIndex;
     lastFrameIndex = frameIndex;

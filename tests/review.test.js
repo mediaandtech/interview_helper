@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildReview, nearestSample, observedSegments, intervalCategory, parseImportedReview } from '../js/analysis/review.js';
+import { buildReview, rangeShare, rangeLevel, nearestSample, observedSegments, intervalCategory, parseImportedReview } from '../js/analysis/review.js';
 import { analyzeGaze } from '../js/analysis/gaze-logic.js';
 import { escapeHtml } from '../js/util/html.js';
 const settings = { rateMin:260, rateMax:320 };
@@ -152,4 +152,17 @@ test('import keeps demo/test flags from the exported file', () => {
   const real = parseImportedReview(JSON.stringify({ settings: {}, samples: [{ t: 0 }] }));
   assert.equal(real.session.demo, false);
   assert.equal(real.session.testMode, false);
+});
+
+test('rangeShare splits measured time below, inside and above the reference range', () => {
+  const sl = [{ rate: 280, weight: 2 }, { rate: 310, weight: 5 }, { rate: 350, weight: 1 }, { rate: 400, weight: 3 }];
+  assert.deepEqual(rangeShare(sl, 'rate', 300, 330, 30),
+    { totalSec: 11, inSec: 5, slightBelowSec: 2, farBelowSec: 0, slightAboveSec: 1, farAboveSec: 3, belowSec: 2, aboveSec: 4 });
+});
+
+test('rangeLevel splits outside the range into slight and far', () => {
+  assert.equal(rangeLevel(330, 300, 330, 30), 'in');
+  assert.equal(rangeLevel(360, 300, 330, 30), 'slightAbove');
+  assert.equal(rangeLevel(361, 300, 330, 30), 'farAbove');
+  assert.equal(rangeLevel(269, 300, 330, 30), 'farBelow');
 });

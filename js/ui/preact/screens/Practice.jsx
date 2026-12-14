@@ -11,6 +11,23 @@ function Countdown({ ui }) {
   return <div class="countdown" id="countdown" aria-live="assertive">{countdown}</div>;
 }
 
+/** 원고 자막: 지금 읽을 줄(크게)과 다음 줄(흐리게). 시선이 렌즈 근처에 머물도록 카메라 위쪽에 띄웁니다. */
+function ScriptPrompter({ ui, lines }) {
+  const { scriptIndex, scriptStatus, scriptError } = useStore(ui);
+  const done = scriptIndex >= lines.length;
+  return (
+    <div class="script-prompter" id="script-prompter" aria-live="polite">
+      <p class="script-line" id="script-current">{done ? '원고를 끝까지 읽었습니다' : lines[scriptIndex]}</p>
+      {!done && lines[scriptIndex + 1] ? <p class="script-next">{lines[scriptIndex + 1]}</p> : null}
+      <div class="script-meta">
+        <span class="script-pos">{Math.min(scriptIndex + 1, lines.length)} / {lines.length}</span>
+        {scriptStatus ? <span class={scriptError ? 'script-status is-error' : 'script-status'}>{scriptStatus}</span> : null}
+        <span class="script-keys">← → 로 넘기기</span>
+      </div>
+    </div>
+  );
+}
+
 function GazePill({ live }) {
   const { gaze } = useStore(live);
   return (
@@ -103,7 +120,7 @@ function Controls({ ui, actions, isDemo }) {
   );
 }
 
-export function PracticeScreen({ settings, ui, live, actions, isDemo, gauges, showMiniMap }) {
+export function PracticeScreen({ settings, ui, live, actions, isDemo, gauges, showMiniMap, scriptLines = [] }) {
   const st = useStore(ui);
   const total = formatClock(settings.durationSec);
   return (
@@ -121,13 +138,7 @@ export function PracticeScreen({ settings, ui, live, actions, isDemo, gauges, sh
           <div class="cam-canvas" id="cam-canvas" />
           <GazePill live={live} />
           <Countdown ui={ui} />
-          {settings.promptNotes ? (
-            <div class={`lens-prompt${st.promptCollapsed ? ' is-collapsed' : ''}`} id="lens-prompt">
-              <span class="lens-prompt-text">{settings.promptNotes}</span>
-              <button type="button" class="lens-prompt-toggle" id="toggle-prompt" aria-label={st.promptCollapsed ? '키워드 메모 보기' : '키워드 메모 숨기기'}
-                onClick={actions.togglePrompt}>{st.promptCollapsed ? '메모 보기' : '숨김'}</button>
-            </div>
-          ) : null}
+          {scriptLines.length ? <div class="cam-top"><ScriptPrompter ui={ui} lines={scriptLines} /></div> : null}
           <Angles live={live} />
           <div class="demo-badge" id="demo-badge" hidden={!isDemo}>TEST<DemoScene live={live} /></div>
           <p class="focus-note">집중 모드 · 측정은 계속 기록 중입니다</p>

@@ -6,6 +6,10 @@ import { enterRise } from '../motion.js';
 import { Button, IconButton, Icon, Field, Switch, Segmented, DeviceChip } from '../components/primitives.jsx';
 import { MiniGazeMap, Checklist } from '../components/meters.jsx';
 import { Dialog } from '../components/Dialog.jsx';
+import { CALIB, SCRIPT, STORAGE } from '../../../config.js';
+import { splitScript, decodeTextFile } from '../../../analysis/script-follow.js';
+import { speechSupported } from '../../../sensors/speech.js';
+import { showToast } from '../../toast.js';
 
 const DURATIONS = ['1', '2', '3', '5'].map((v) => ({ value: v, label: `${v}분` }));
 
@@ -76,6 +80,42 @@ function Stepper({ step, vm, goStep }) {
   );
 }
 
+const RANGE_SOURCE = {
+  preset: '기본값(연구 범위)',
+  voice: '내 목소리 기준',
+  default: '기본값(연구 범위)',
+  custom: '직접 수정함',
+  loaded: '이전 기록에서 불러옴',
+};
+
+/** 속도·음량 참고 범위 편집. 장치 확인 화면과 세부 기준 창에서 같이 씁니다(id 는 prefix 로 구분). */
+function RangeEditor({ f, st, actions, prefix = '' }) {
+  const pair = (key, label, unit, step) => (
+    <Field label={`${label} (${unit})`}>
+      <div class="number-pair">
+        <input class="input num" id={`${prefix}${key}-min`} type="number" step={step} aria-label={`${label} 최소`} value={f[`${key}Min`]}
+          onInput={(e) => actions.setRange({ [`${key}Min`]: e.currentTarget.value })} />
+        <span>–</span>
+        <input class="input num" id={`${prefix}${key}-max`} type="number" step={step} aria-label={`${label} 최대`} value={f[`${key}Max`]}
+          onInput={(e) => actions.setRange({ [`${key}Max`]: e.currentTarget.value })} />
+      </div>
+    </Field>
+  );
+  return (
+    <div class="range-editor">
+      <p class="hint">지금 범위: <b>{RANGE_SOURCE[st.rangeSource]}</b>{st.voiceInfo?.readRate ? ` · 준비 확인 때 읽기 속도 약 ${Math.round(st.voiceInfo.readRate)}음절/분` : ''}</p>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        {pair('rate', '말하기 속도', '음절/분', 10)}
+        {pair('vol', '목소리 크기', 'dB, 내 목소리 대비', 1)}
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <Button id={`${prefix}use-voice-ranges`} variant="outline" size="sm" icon="mic" disabled={!st.voiceInfo?.readRate} onClick={actions.useVoiceRanges}>내 목소리 기준으로</Button>
+        <Button id={`${prefix}use-default-ranges`} variant="ghost" size="sm" icon="refresh" onClick={actions.useDefaultRanges}>기본값으로 설정</Button>
+      </div>
+    </div>
+  );
+}
+
 export function SetupScreen({ store, live, actions, vm: getVm }) {
   const st = useStore(store);
   const vm = getVm();
@@ -84,8 +124,23 @@ export function SetupScreen({ store, live, actions, vm: getVm }) {
   const panels = useRef({});
   const lastStep = useRef(step);
   const fileRef = useRef(null);
-  // 키워드 메모 펼침은 진입 시 한 번만 정하고 이후에는 사용자가 연 상태를 유지합니다(입력을 지워도 접히지 않음).
-  const promptInitiallyOpen = useRef(!!f.promptNotes).current;
+  // 원고 자막 펼침은 진입 시 한 번만 정하고 이후에는 사용자가 연 상태를 유지합니다(입력을 지워도 접히지 않음).
+  const scriptInitiallyOpen = useRef(!!f.script).current;
+  const scriptRef = useRef(null);
+  const scriptFileRef = useRef(null);
+  const scriptLines = splitScript(f.script).length;
+  const canListen = speechSupported();
+  const loadScriptFile = async (file) => {
+    if (!file) return;
+    if (file.size > SCRIPT.maxFileBytes) { showToast(`원고 파일이 너무 큽니다 (최대 ${SCRIPT.maxFileBytes / (1024 * 1024)}MB).`, 3200); return; }
+    const buffer = await file.arrayBuffer().catch(() => null);
+    if (!buffer) { showToast('원고 파일을 읽지 못했습니다.', 3200); return; }
+    const full = decodeTextFile(buffer);
+    const text = full.slice(0, SCRIPT.maxChars);
+    if (full.length > text.length) showToast(`원고가 길어 앞쪽 ${SCRIPT.maxChars.toLocaleString()}자만 불러왔습니다.`, 3200);
+    if (scriptRef.current) scriptRef.current.value = text;
+    actions.setForm({ script: text });
+  };
   useLayoutEffect(() => {
     if (lastStep.current === step) return;
     lastStep.current = step;
@@ -115,16 +170,38 @@ export function SetupScreen({ store, live, actions, vm: getVm }) {
             </div>
           </div>
           <div class="flex flex-col gap-3">
+            {st.pastSettings.length ? (
+              <Field label="이전 설정 불러오기 (선택)" htmlFor="load-previous" hint="고른 기록의 질문·목표 시간·속도·음량 범위·시선 기준을 그대로 가져옵니다.">
+                <select class="select" id="load-previous" value="" onChange={(e) => { const id = e.currentTarget.value; e.currentTarget.value = ''; actions.loadPrevious(id); }}>
+                  <option value="">기록을 고르세요</option>
+                  {st.pastSettings.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
+                </select>
+              </Field>
+            ) : null}
             <Field label="면접 질문 (선택)" htmlFor="question" hint="같은 질문으로 다시 연습하면 리포트에서 이전 답변과 나란히 비교할 수 있어요.">
-              <input class="input" id="question" type="text" maxLength={1000} list="recent-questions" placeholder="예: 지원 동기를 말씀해 주세요"
+              <input key={`q${st.formRev}`} class="input" id="question" type="text" maxLength={1000} list="recent-questions" placeholder="예: 지원 동기를 말씀해 주세요"
                 defaultValue={f.question} onInput={(e) => actions.setForm({ question: e.currentTarget.value })} />
               <datalist id="recent-questions">{st.recentQuestions.map((q) => <option key={q} value={q} />)}</datalist>
             </Field>
-            <details class="prompt-details" id="prompt-details" open={promptInitiallyOpen || undefined}>
-              <summary>렌즈 아래 키워드 메모 (선택)</summary>
-              <textarea class="textarea prompt-textarea" id="prompt-notes" rows={2} maxLength={500} aria-label="렌즈 아래 키워드 메모"
-                placeholder="답변 중 카메라 렌즈 아래 작게 띄울 핵심 키워드 (예: 결론 → 경험 → 수치)"
-                defaultValue={f.promptNotes} onInput={(e) => actions.setForm({ promptNotes: e.currentTarget.value })} />
+            <details class="prompt-details script-details" id="script-details" open={scriptInitiallyOpen || undefined}>
+              <summary>원고 자막 (선택){scriptLines ? <span class="script-count"> · {scriptLines}줄</span> : null}</summary>
+              <div class="script-tools">
+                <span class="hint">연습 중 카메라 위쪽에 한 줄씩 띄웁니다. 이 브라우저에만 저장됩니다.</span>
+                <div class="script-tool-buttons">
+                  <Button id="script-file-open" variant="ghost" size="sm" icon="upload" onClick={() => scriptFileRef.current?.click()}>txt 불러오기</Button>
+                  <Button id="script-clear" variant="ghost" size="sm" disabled={!f.script} onClick={() => { if (scriptRef.current) scriptRef.current.value = ''; actions.setForm({ script: '' }); }}>원고 지우기</Button>
+                </div>
+                <input type="file" id="script-file" accept=".txt,text/plain" hidden ref={scriptFileRef}
+                  onChange={(e) => { const file = e.currentTarget.files?.[0]; e.currentTarget.value = ''; loadScriptFile(file); }} />
+              </div>
+              <textarea class="textarea script-textarea" id="script-text" rows={5} maxLength={SCRIPT.maxChars} aria-label="원고 자막" ref={scriptRef}
+                placeholder={'연습할 때 읽을 원고를 붙여 넣으세요.\n줄바꿈과 문장 끝(. ? !)을 기준으로 한 줄씩 보여 줍니다.'}
+                defaultValue={f.script} onInput={(e) => actions.setForm({ script: e.currentTarget.value })} />
+              <Switch id="script-follow" label="목소리로 원고 넘기기"
+                hint={canListen
+                  ? '켜면 읽는 목소리를 알아듣고 다음 줄로 넘깁니다.'
+                  : '이 브라우저는 음성 인식을 지원하지 않습니다. Chrome·Edge에서 사용할 수 있으며, 지금은 ←/→ 키로 넘깁니다.'}
+                checked={canListen && !!f.scriptFollow} disabled={!canListen} onChange={(v) => actions.setForm({ scriptFollow: v })} />
             </details>
             <Field label="목표 답변 시간">
               <div class="flex flex-wrap items-center gap-2.5">
@@ -162,15 +239,15 @@ export function SetupScreen({ store, live, actions, vm: getVm }) {
               <b>카메라 · 마이크 준비 확인</b>
               <p>브라우저 안에서만 측정하며 영상·음성은 외부로 전송되지 않습니다.</p>
               <div class="preview-guide-steps">
-                <span>1. 정면 렌즈 응시 (2초)</span>
-                <span>2. 평소 목소리 읽기 (4초)</span>
+                <span>1. 정면 렌즈 응시 ({CALIB.faceSec}초)</span>
+                <span>2. 평소 목소리 읽기 ({CALIB.readSec}초)</span>
               </div>
             </div>
             <div class="calib-overlay" id="calib-overlay" data-phase={vm.overlayPhase}>
               <div class="calib-steps">
                 <Checklist items={[
-                  { key: 'face', title: '카메라 렌즈를 정면으로 바라보세요 (2초)', ...st.steps.face },
-                  { key: 'voice', title: '평소 목소리로 문장을 읽어 주세요 (4초)', extra: <p class="quote">“안녕하세요, 지금부터 발표를 시작하겠습니다.”</p>, ...st.steps.voice },
+                  { key: 'face', title: `카메라 렌즈를 정면으로 바라보세요 (${CALIB.faceSec}초)`, ...st.steps.face },
+                  { key: 'voice', title: `평소 목소리로 문장을 읽어 주세요 (${CALIB.readSec}초)`, extra: <p class="quote">“{CALIB.sentence}”</p>, ...st.steps.voice },
                 ]} />
                 <CalibProgress live={live} />
               </div>
@@ -209,6 +286,12 @@ export function SetupScreen({ store, live, actions, vm: getVm }) {
               </select>
             </label>
           </div>
+          {st.voiceInfo ? (
+            <section class="range-panel" aria-label="내 목소리로 정한 참고 범위">
+              <h2 class="label">내 목소리로 정한 참고 범위 · 고칠 수 있어요</h2>
+              <RangeEditor f={f} st={st} actions={actions} prefix="s2-" />
+            </section>
+          ) : null}
         </section>
 
         {/* 3단계: 시선 개인화 & 시작 */}
@@ -242,13 +325,11 @@ export function SetupScreen({ store, live, actions, vm: getVm }) {
       <Dialog id="setup-settings-modal" open={st.settingsOpen} onClose={actions.closeSettings} title="측정 기준 세부 설정"
         footer={<Button variant="outline" size="sm" data-close-dialog onClick={actions.closeSettings}>완료</Button>}>
         <div class="flex flex-col gap-3.5">
-          <Field label="말하기 속도 참고 범위 (음절/분)" hint="화상 면접 기본값은 260–320 음절/분이며 평가 기준이 아닙니다.">
-            <div class="number-pair">
-              <input class="input num" id="rate-min" type="number" step="10" aria-label="속도 최소" value={f.rateMin} onInput={(e) => actions.setForm({ rateMin: e.currentTarget.value })} />
-              <span>–</span>
-              <input class="input num" id="rate-max" type="number" step="10" aria-label="속도 최대" value={f.rateMax} onInput={(e) => actions.setForm({ rateMax: e.currentTarget.value })} />
-            </div>
-          </Field>
+          <div>
+            <span class="label">말하기 속도 · 목소리 크기 참고 범위</span>
+            <p class="hint">듣기 좋은 속도·크기 연구를 바탕으로 한 기본값을, 준비 확인 때 읽은 내 목소리에 맞춰 정합니다. 평가 기준이 아닙니다. 목소리 크기 0은 준비 확인 때 읽은 평소 목소리입니다.</p>
+          </div>
+          <RangeEditor f={f} st={st} actions={actions} />
           <div class="h-px bg-border" />
           <div class="flex flex-col gap-3">
             <div>
@@ -276,8 +357,10 @@ export function SetupScreen({ store, live, actions, vm: getVm }) {
       <Dialog id="privacy-modal" open={st.privacyOpen} onClose={actions.closePrivacy} title="로컬 처리 및 보관 안내"
         footer={<Button variant="outline" size="sm" data-close-dialog onClick={actions.closePrivacy}>확인</Button>}>
         <ul class="info-list">
-          <li><b>100% 브라우저 로컬 처리:</b> 영상·음성·메모는 외부 서버로 전송되지 않으며 외부 음성 인식도 사용하지 않습니다.</li>
-          <li><b>임시 메모리 보관:</b> 실제 기록은 현재 탭 메모리에 최근 5개까지 유지되며, 새로고침하거나 탭을 닫으면 사라집니다.</li>
+          <li><b>브라우저 로컬 처리:</b> 영상·음성·메모는 외부 서버로 전송되지 않습니다.</li>
+          <li><b>예외 · 원고 자막의 "목소리로 원고 넘기기":</b> 이 기능을 켜고 원고를 넣은 경우에만, 연습 중 음성이 브라우저 음성 인식(Chrome은 Google, Edge는 Microsoft 서버)으로 전송되어 글자로 바뀝니다. 끄면 외부 전송 없이 ←/→ 키로 넘깁니다.</li>
+          <li><b>이 브라우저에 기록 저장:</b> 실제 연습 기록은 이 브라우저(IndexedDB)에만 저장되어 새로고침해도 남습니다. 측정값·메모는 최근 {STORAGE.maxSessions}개, 녹화는 그중 최근 {STORAGE.maxRecordings}개까지 보관합니다. 서버로 보내지 않으며, 왼쪽 ‘기록’ 화면에서 하나씩 또는 모두 지울 수 있습니다.</li>
+          <li><b>원고 자막:</b> 다시 붙여 넣지 않도록 이 브라우저에만 저장하며, ‘원고 지우기’로 지울 수 있습니다.</li>
           <li><b>비평가 셀프 모니터:</b> 속도·음량·시선은 스스로 돌아보기 위한 참고 수치이며 점수나 합격을 평가하지 않습니다.</li>
         </ul>
       </Dialog>
