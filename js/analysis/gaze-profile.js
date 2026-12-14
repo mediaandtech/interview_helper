@@ -1,8 +1,8 @@
 // 선택적(opt-in) 로컬 개인화 시선 프로필 저장 및 빠른 자세 오프셋 재정렬
 import { GAZE } from '../config.js';
 
-// v2: 고개 좌우·위아래 부호를 바로잡아 v1 정밀 보정 값은 다시 쓰지 않습니다.
-export const PROFILE_STORAGE_KEY = 'interview-studio.gaze-profile.v2';
+// v3: 고개 좌우·위아래 부호와 눈 좌우 매핑을 바로잡았습니다. 잘못된 부호로 저장됐을 수 있는 v1·v2(ac9caf7) 정밀 보정은 다시 쓰지 않습니다.
+export const PROFILE_STORAGE_KEY = 'interview-studio.gaze-profile.v3';
 const SIDES = ['L', 'R'];
 
 const MAX_REALIGN_HEAD_DEG = 12;
