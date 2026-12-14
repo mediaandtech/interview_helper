@@ -32,6 +32,17 @@ test('gazeGrid maps to a 3x3 cell', () => {
 });
 
 test('analyzeGaze reports a continuous eye vector (threshold = 1, screen right/down positive)', () => {
-  const g = analyzeGaze({ yaw: 0, pitch: 0, eye: { ...eye0, up: 0.25, right: 0.5 } }, calib);
-  assert.ok(Math.abs(g.eye.vec.x - 1) < 1e-9 && Math.abs(g.eye.vec.y + 0.5) < 1e-9, JSON.stringify(g.eye.vec));
+  const g = analyzeGaze({ yaw: 0, pitch: 0, eye: { ...eye0, down: 0.35, right: 0.5 } }, calib);
+  assert.ok(Math.abs(g.eye.vec.x - 1) < 1e-9 && Math.abs(g.eye.vec.y - 0.5) < 1e-9, JSON.stringify(g.eye.vec));
+});
+
+test('looking up uses its own lower threshold (MediaPipe eyeLookUp stays small)', () => {
+  assert.equal(analyzeGaze({ yaw: 0, pitch: 0, eye: { ...eye0, up: 0.15 } }, calib).eye.dir, 'up');
+  assert.equal(analyzeGaze({ yaw: 0, pitch: 0, eye: { ...eye0, up: 0.07 } }, calib).eye.dir, 'front');
+  assert.equal(analyzeGaze({ yaw: 0, pitch: 0, eye: { ...eye0, down: 0.25 } }, calib).eye.dir, 'front'); // 아래는 그대로 0.5(기준 0.1 대비 +0.15)
+});
+
+test('head angles from the MediaPipe matrix are flipped by default (verified against nose position on video)', () => {
+  assert.ok(headAnglesFromMatrix(ry(rad(20))).yaw < -19);
+  assert.ok(headAnglesFromMatrix(rx(rad(10))).pitch < -9);
 });

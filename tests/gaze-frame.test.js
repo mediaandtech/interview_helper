@@ -42,7 +42,7 @@ test('builder: no face → reason no-face; detector error → detect-error', () 
 
 test('builder: one eye covered (closed) → only the other eye feeds the average', () => {
   const b = createGazeFrameBuilder();
-  const f = b.build(raw({ lm: { apL: 0.05 }, bs: { eyeBlinkRight: 0.9, eyeLookOutLeft: 0.7 } }));
+  const f = b.build(raw({ lm: { apL: 0.05 }, bs: { eyeBlinkLeft: 0.9, eyeLookOutRight: 0.7 } }));
   assert.deepEqual([f.quality.eyes.L, f.quality.eyes.R], ['closed', 'ok']);
   assert.equal(f.face.eye.right, 0.7); // 오른쪽 눈 값만
 });
@@ -82,7 +82,7 @@ test('analyzeGaze: head turned away is known even with eyes closed', () => {
 });
 
 test('analyzeGaze: single eye is reported as the source', () => {
-  const f = createGazeFrameBuilder().build(raw({ lm: { apL: 0.05 }, bs: { eyeBlinkRight: 0.9, eyeLookOutLeft: 0.8 } }));
+  const f = createGazeFrameBuilder().build(raw({ lm: { apL: 0.05 }, bs: { eyeBlinkLeft: 0.9, eyeLookOutRight: 0.8 } }));
   const g = analyzeGaze(f.face, calib);
   assert.equal(g.eye.source, 'R'); assert.equal(g.eye.dir, 'right'); assert.equal(g.frontal, false);
 });
@@ -113,4 +113,13 @@ test('builder excludes eyes too small in source pixels and malformed head matric
 test('missing blendshape output is uncertain rather than four zero signals meaning front',()=>{
   const f=createGazeFrameBuilder().build(raw());
   assert.equal(analyzeGaze(f.face,{}).frontal,null);
+});
+
+test('builder: one quick gaze shift (saccade) is not mistaken for iris jitter', () => {
+  const b = createGazeFrameBuilder();
+  let f;
+  for (let i = 0; i < 8; i++) {
+    f = b.build(raw({ t: i * 33, lm: { irisL: [i < 3 ? 0 : 0.3, 0], irisR: [i < 3 ? 0 : 0.3, 0] } }));
+    assert.equal(f.quality.eyes.L, 'ok', `frame ${i}`);
+  }
 });

@@ -38,17 +38,18 @@ const eyeVec = (n) => ({ x: (n.right ?? 0) - (n.left ?? 0), y: (n.down ?? 0) - (
 function eyeByBlend(face, calib, usable) {
   if(face.blendAvailable===false) return {dir:'uncertain',outOfRange:false};
   const th = calib?.eyeThreshold ?? GAZE.eyeThreshold;
+  const bound = (k) => calib?.blendBounds?.[k] ?? (k === 'up' ? GAZE.eyeThresholdUp : th);
   const e0 = calib?.eye0 ?? { down: 0, up: 0, left: 0, right: 0 };
   const scores = {};
   if(usable?.length===2) {
-    const individual=usable.map(s=>pickMax(Object.fromEntries(['left','right','up','down'].map(k=>[k,((face.eyes[s].blend[k]??0)-((calib?.eyes0?.[s]??e0)[k]??0))/(calib?.blendBounds?.[k]??th)])),1).dir);
+    const individual=usable.map(s=>pickMax(Object.fromEntries(['left','right','up','down'].map(k=>[k,((face.eyes[s].blend[k]??0)-((calib?.eyes0?.[s]??e0)[k]??0))/bound(k)])),1).dir);
     if(OPP[individual[0]]===individual[1]) return {dir:'uncertain',outOfRange:false};
   }
   for (const k of ['down', 'up', 'left', 'right']) {
     if (!usable) { scores[k] = (face.eye?.[k] ?? 0) - (e0[k] ?? 0); continue; }
     scores[k] = usable.reduce((a, s) => a + (face.eyes[s].blend[k] ?? 0) - ((calib?.eyes0?.[s] ?? e0)[k] ?? 0), 0) / usable.length;
   }
-  const normalized = Object.fromEntries(Object.entries(scores).map(([k,v])=>[k,v/(calib?.blendBounds?.[k] ?? th)]));
+  const normalized = Object.fromEntries(Object.entries(scores).map(([k,v])=>[k,v/bound(k)]));
   const r=pickMax(normalized,1);
   return { ...r, dir:calib?.blendWeak?.includes(r.dir) ? 'uncertain' : r.dir, outOfRange:false, vec:eyeVec(normalized) };
 }
